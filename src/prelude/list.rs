@@ -1,4 +1,4 @@
-use im::Vector;
+use im::{Vector, vector};
 use rug::Rational;
 use std::sync::Arc;
 
@@ -121,10 +121,19 @@ members! {
     }),
 }
 
-// Materialize a ff sequence (List or Cons-spine) into a Vec. Refuses other types.
+// Materialize a ff sequence (List, Cons-spine, Set, Object, String) into a Vec. Refuses other types.
 fn as_vec(native: &'static str, v: &Value) -> RuntimeResult<Vec<Value>> {
     match v {
         Value::List(xs) => Ok(xs.iter().cloned().collect()),
+        Value::Set(xs) => Ok(xs.iter().cloned().collect()),
+        Value::Object(xs) => Ok(xs
+            .iter()
+            .map(|(key, value)| Value::List(vector![key.clone(), value.clone()].into()))
+            .collect()),
+        Value::String(s) => Ok(s
+            .chars()
+            .map(|c| Value::String(c.to_string().into()))
+            .collect()),
         Value::Cons { head, tail } => {
             let mut items = vec![(**head).clone()];
             let mut cur = tail.clone();

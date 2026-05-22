@@ -34,22 +34,6 @@ atom = @{ ":" ~ (ASCII_ALPHA | "_") ~ (ASCII_ALPHANUMERIC | "_")* }
 op_char = _{ "!" | "$" | "%" | "&" | "*" | "+" | "-" | "/"
            | "<" | "=" | ">" | "?" | "@" | "^" | "|" | "~" }
 
-power    = @{ "**" ~ !op_char }
-multiply = @{ "*" ~ !op_char }
-divide   = @{ "/" ~ !op_char }
-modulo   = @{ "%" ~ !op_char }
-add      = @{ "+" ~ !op_char }
-subtract = @{ "-" ~ !op_char }
-
-eq        = @{ "==" ~ !op_char }
-ne        = @{ "!=" ~ !op_char }
-le        = @{ "<=" ~ !op_char }
-ge        = @{ ">=" ~ !op_char }
-lt        = @{ "<" ~ !op_char }
-gt        = @{ ">" ~ !op_char }
-not_match = @{ "!~" ~ !op_char }
-match_op  = @{ "~" ~ !op_char }
-
 logical_and = @{ "&&" ~ !op_char }
 logical_or  = @{ "||" ~ !op_char }
 
@@ -65,11 +49,18 @@ assign = { "=" }
 // User-defined operators. Each variant is bucketed by first character so the
 // Pratt parser can assign OCaml-style precedence. `=>` and `->` are reserved
 // for function and match arrows so they're excluded from the `=`/`-` buckets.
-custom_op_pow  = @{ "**" ~ op_char+ }
-custom_op_mult = @{ ("*" | "/" | "%") ~ op_char+ }
-custom_op_add  = @{ "+" ~ op_char+ | "-" ~ !">" ~ op_char+ }
+// The pow/mult/add/eq/rel buckets also cover the bare built-in ops (`**`, `*`,
+// `/`, `%`, `+`, `-`, `==`, `!=`, `<`, `<=`, `>`, `>=`, `~`, `!~`) — they have
+// no dedicated rule; the prelude binds them as regular functions and the parser
+// desugars `a OP b` to `(OP)(a)(b)`. `=` alone stays out so it remains the
+// assignment token. `eq` is one level looser than `rel`, so `a == b < c` parses
+// as `a == (b < c)` (matches OCaml-style relational/equality split).
+custom_op_pow  = @{ "**" ~ op_char* }
+custom_op_mult = @{ ("*" | "/" | "%") ~ op_char* }
+custom_op_add  = @{ "+" ~ op_char* | "-" ~ !">" ~ op_char* }
 custom_op_cat  = @{ ("^" | "@") ~ op_char* }
-custom_op_comp = @{ ("<" | ">" | "!" | "$") ~ op_char+ | "=" ~ !">" ~ op_char+ }
+custom_op_eq   = @{ "==" ~ op_char* | "!=" ~ op_char* | "=" ~ !">" ~ op_char+ }
+custom_op_rel  = @{ ("<" | ">" | "~" | "$") ~ op_char* | "!" ~ !"=" ~ op_char* }
 custom_op_and  = @{ "&" ~ op_char+ }
 custom_op_or   = @{ "|" ~ op_char+ }
 
@@ -102,18 +93,14 @@ dot_access = { "." ~ (dot_index | ident) }
 // parses as `map(String.trim)`, not `(map String).trim`.
 juxt_arg = { primary ~ dot_access* }
 infix_op   = _{
-      power
-    | multiply | divide | modulo
-    | add | subtract
-    | eq | ne | le | ge | lt | gt
-    | logical_and | logical_or
-    | not_match | match_op
+      logical_and | logical_or
     | cons_op
     | custom_op_pow
     | custom_op_mult
     | custom_op_add
     | custom_op_cat
-    | custom_op_comp
+    | custom_op_eq
+    | custom_op_rel
     | custom_op_and
     | custom_op_or
 }

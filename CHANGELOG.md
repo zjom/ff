@@ -31,6 +31,14 @@ and this project adheres to [Semantic Versioning](http://semver.org/).
   rather than a 1-char `String` (e.g. `h :: _ = "hello"` now gives `h = 'h'`).
   `String.chars` likewise returns chars now.
 - Every `stdlib` module is available in global namespace by default.
+- Grammar cleanup: the built-in arithmetic, comparison, and substring-match
+  operators no longer have dedicated parser tokens — they're recognized by the
+  same `custom_op_*` buckets that handle user-defined operators, and routed
+  through the existing `(OP)(a)(b)` desugar. `==`/`!=` keep their old precedence
+  (one level looser than `<`/`<=`/`>`/`>=`/`~`/`!~`), so `a == b < c` still
+  parses as `a == (b < c)`. User-defined ops starting with `=` (e.g. `==>`) go
+  in the equality bucket; those starting with `<`, `>`, `~`, `$`, or `!` (other
+  than `!=`-prefixed) go in the relational bucket.
 
 ## [0.1.6] - 2025-05-21
 

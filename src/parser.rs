@@ -14,24 +14,12 @@ lazy_static! {
     static ref PRATT: PrattParser<Rule> = PrattParser::new()
         .op(Op::infix(Rule::logical_or, Assoc::Left) | Op::infix(Rule::custom_op_or, Assoc::Left))
         .op(Op::infix(Rule::logical_and, Assoc::Left) | Op::infix(Rule::custom_op_and, Assoc::Left))
-        .op(Op::infix(Rule::eq, Assoc::Left)
-            | Op::infix(Rule::ne, Assoc::Left)
-            | Op::infix(Rule::custom_op_comp, Assoc::Left))
-        .op(Op::infix(Rule::lt, Assoc::Left)
-            | Op::infix(Rule::le, Assoc::Left)
-            | Op::infix(Rule::gt, Assoc::Left)
-            | Op::infix(Rule::ge, Assoc::Left)
-            | Op::infix(Rule::match_op, Assoc::Left)
-            | Op::infix(Rule::not_match, Assoc::Left))
+        .op(Op::infix(Rule::custom_op_eq, Assoc::Left))
+        .op(Op::infix(Rule::custom_op_rel, Assoc::Left))
         .op(Op::infix(Rule::custom_op_cat, Assoc::Right) | Op::infix(Rule::cons_op, Assoc::Right))
-        .op(Op::infix(Rule::add, Assoc::Left)
-            | Op::infix(Rule::subtract, Assoc::Left)
-            | Op::infix(Rule::custom_op_add, Assoc::Left))
-        .op(Op::infix(Rule::multiply, Assoc::Left)
-            | Op::infix(Rule::divide, Assoc::Left)
-            | Op::infix(Rule::modulo, Assoc::Left)
-            | Op::infix(Rule::custom_op_mult, Assoc::Left))
-        .op(Op::infix(Rule::power, Assoc::Right) | Op::infix(Rule::custom_op_pow, Assoc::Right))
+        .op(Op::infix(Rule::custom_op_add, Assoc::Left))
+        .op(Op::infix(Rule::custom_op_mult, Assoc::Left))
+        .op(Op::infix(Rule::custom_op_pow, Assoc::Right))
         .op(Op::prefix(Rule::neg) | Op::prefix(Rule::logical_not) | Op::prefix(Rule::custom_prefix))
         .op(Op::postfix(Rule::call_args)
             | Op::postfix(Rule::dot_access)
@@ -225,9 +213,7 @@ fn build_expr(pair: Pair<Rule>) -> Result<Expr> {
             }
             Rule::juxt_arg => {
                 let mut inner = op.into_inner();
-                let primary = inner
-                    .next()
-                    .ok_or_else(|| anyhow!("empty juxt_arg"))?;
+                let primary = inner.next().ok_or_else(|| anyhow!("empty juxt_arg"))?;
                 let mut arg = build_primary(primary)?;
                 for dot in inner {
                     let key_inner = dot
@@ -259,25 +245,12 @@ fn build_expr(pair: Pair<Rule>) -> Result<Expr> {
                 // Every other built-in infix operator is a regular variable
                 // bound in the prelude: `a OP b` desugars to `(OP)(a)(b)`,
                 // identical to how user-defined custom operators are handled.
-                Rule::power
-                | Rule::multiply
-                | Rule::divide
-                | Rule::modulo
-                | Rule::add
-                | Rule::subtract
-                | Rule::eq
-                | Rule::ne
-                | Rule::lt
-                | Rule::le
-                | Rule::gt
-                | Rule::ge
-                | Rule::match_op
-                | Rule::not_match
-                | Rule::custom_op_pow
+                Rule::custom_op_pow
                 | Rule::custom_op_mult
                 | Rule::custom_op_add
                 | Rule::custom_op_cat
-                | Rule::custom_op_comp
+                | Rule::custom_op_eq
+                | Rule::custom_op_rel
                 | Rule::custom_op_and
                 | Rule::custom_op_or => {
                     let name = Expr::Ident(op.as_str().to_string());
@@ -464,9 +437,7 @@ fn build_primary(pair: Pair<Rule>) -> Result<Expr> {
 fn unquote_char(s: &str) -> Result<char> {
     let inner = &s[1..s.len() - 1];
     let mut chars = inner.chars();
-    let first = chars
-        .next()
-        .ok_or_else(|| anyhow!("empty char literal"))?;
+    let first = chars.next().ok_or_else(|| anyhow!("empty char literal"))?;
     let c = if first == '\\' {
         match chars.next() {
             Some('n') => '\n',

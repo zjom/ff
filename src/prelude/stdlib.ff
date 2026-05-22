@@ -47,5 +47,12 @@ assert = args => (
 
 Object = import "Object"
 Actor = import "Actor"
+String = import "String"
+IO = import "Io"
+List = import "List"
+Json = import "Json"
+Http = import "Http"
+Env = import "Env"
+Fs = import "Fs"
 
-export (|>), (<<), (>>), map, filter, take, take_while, rev, reduce, fold, assert, Object, Actor
+export (|>), (<<), (>>), map, filter, take, take_while, rev, reduce, fold, each, assert, Object, Actor, String, IO, List, Json, Http, Env, Fs

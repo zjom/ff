@@ -7,6 +7,10 @@ use crate::{members, native};
 
 members! {
     "List",
+    force => native!(1, move |_env,args| {
+        let xs = as_vec("", &args[0])?;
+        Ok(list_value(xs))
+    }),
     len => native!(1, move |_env, args| {
         let xs = as_vec("List.len", &args[0])?;
         Ok(num(xs.len()))

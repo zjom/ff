@@ -54,6 +54,17 @@ members! {
         };
         Ok(Value::List(s.chars().map(Value::Char).collect()))
     }),
+    // Inverse of `chars`: realize a sequence of chars (and/or string fragments)
+    // into a real `Value::String`. Accepts a `List`, a `Cons` spine — including
+    // the char-cons-with-String-tail form that `c :: c :: "" ` builds — or a
+    // plain `String` (idempotent). The escape hatch for cons-built "strings"
+    // that need to flow into other native `String.*` functions, which reject
+    // lazy `Cons` values.
+    from_chars => native!(1, |_env, args| {
+        let mut out = String::new();
+        push_chars("String.from_chars", &args[0], &mut out)?;
+        Ok(Value::String(out.into()))
+    }),
     repeat => |n: usize, s: String| -> String { s.repeat(n) },
     reverse => |s: String| -> String { s.chars().rev().collect() },
     // Char-position slice; bounds are clamped to [0, len] and a reversed range
@@ -75,6 +86,79 @@ members! {
     parse_float => |s: String| -> FfResult<f64> {
         s.trim().parse::<f64>().map_err(|e| e.to_string()).into()
     },
+}
+
+fn push_chars(native: &'static str, v: &Value, out: &mut String) -> RuntimeResult<()> {
+    match v {
+        Value::Unit => Ok(()),
+        Value::Char(c) => {
+            out.push(*c);
+            Ok(())
+        }
+        Value::String(s) => {
+            out.push_str(s);
+            Ok(())
+        }
+        Value::List(xs) => {
+            for x in xs {
+                push_char_item(native, x, out)?;
+            }
+            Ok(())
+        }
+        Value::Cons { head, tail } => {
+            push_char_item(native, head, out)?;
+            let mut cur = tail.clone();
+            loop {
+                match force_tail(&cur)? {
+                    Value::Cons { head, tail } => {
+                        push_char_item(native, &head, out)?;
+                        cur = tail;
+                    }
+                    Value::List(xs) => {
+                        for x in &xs {
+                            push_char_item(native, x, out)?;
+                        }
+                        return Ok(());
+                    }
+                    Value::String(s) => {
+                        out.push_str(&s);
+                        return Ok(());
+                    }
+                    Value::Unit => return Ok(()),
+                    other => {
+                        return Err(RuntimeError::NativeTypeError {
+                            native,
+                            expected: "char, string, or list of chars",
+                            got: type_name(&other),
+                        });
+                    }
+                }
+            }
+        }
+        other => Err(RuntimeError::NativeTypeError {
+            native,
+            expected: "char, string, or list of chars",
+            got: type_name(other),
+        }),
+    }
+}
+
+fn push_char_item(native: &'static str, v: &Value, out: &mut String) -> RuntimeResult<()> {
+    match v {
+        Value::Char(c) => {
+            out.push(*c);
+            Ok(())
+        }
+        Value::String(s) => {
+            out.push_str(s);
+            Ok(())
+        }
+        other => Err(RuntimeError::NativeTypeError {
+            native,
+            expected: "char or string",
+            got: type_name(other),
+        }),
+    }
 }
 
 fn as_seq(native: &'static str, v: &Value) -> RuntimeResult<Vec<Value>> {

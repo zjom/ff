@@ -8,6 +8,13 @@ and this project adheres to [Semantic Versioning](http://semver.org/).
 ## [Unreleased]
 
 ### Added
+- `String.from_chars(seq)`
+  - inverse of `String.chars`: realizes a sequence of chars (and/or string
+    fragments) into a real `String`. Accepts a `List`, a `Cons` spine
+    (including the char-cons-with-String-tail form built by `'a' :: 'b' ::
+    ""`), or a real `String` (idempotent). The escape hatch for cons-built
+    "strings" that need to flow into other native `String.*` functions, which
+    reject lazy `Cons` values.
 - `List.force(list_or_cons)`
   - forces a list or cons spine into a list
 - `Char` value type — a single UTF-8 codepoint, written with single quotes:

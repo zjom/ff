@@ -5,6 +5,15 @@ all notable changes to this project will be documented in this file.
 the format is based on [Keep a Changelog](http://keepachangelog.com/)
 and this project adheres to [Semantic Versioning](http://semver.org/).
 
+## [Unreleased]
+
+### Added
+- `List.force(list_or_cons)`
+  - forces a list or cons spine into a list
+
+### Changed
+- **BREAKING** `List` module now accepts any sequence (List, Cons-spine, Set, Object, String)
+
 ## [0.1.6] - 2025-05-21
 
 ### Added

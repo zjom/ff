@@ -2,7 +2,7 @@ use im::{HashMap, HashSet, Vector};
 use rug::Rational;
 use std::sync::Arc;
 
-use crate::interpreter::{RuntimeError, Value, ctx_of, rat_mod, rat_pow, type_name};
+use crate::interpreter::{RuntimeError, RuntimeResult, Value, ctx_of, rat_mod, rat_pow, type_name};
 use crate::{members, native};
 
 members! {
@@ -93,7 +93,6 @@ members! {
         let (a, b) = str_pair("!~", &args[0], &args[1])?;
         Ok(Value::Bool(!a.contains(b.as_ref())))
     }),
-
     print => native!(1, |env, args| {
         let s = &args[0].to_string();
         let ctx = ctx_of(env);
@@ -173,21 +172,19 @@ fn str_pair<'a>(
     a: &'a Value,
     b: &'a Value,
 ) -> crate::interpreter::RuntimeResult<(&'a Arc<str>, &'a Arc<str>)> {
-    let Value::String(av) = a else {
-        return Err(RuntimeError::NativeTypeError {
-            native,
-            expected: "string",
-            got: type_name(a),
-        });
-    };
-    let Value::String(bv) = b else {
-        return Err(RuntimeError::NativeTypeError {
-            native,
-            expected: "string",
-            got: type_name(b),
-        });
-    };
+    let (av, bv) = (str(native, a)?, str(native, b)?);
     Ok((av, bv))
+}
+fn str<'a>(native: &'static str, x: &'a Value) -> RuntimeResult<&'a Arc<str>> {
+    let Value::String(s) = x else {
+        return Err(RuntimeError::NativeTypeError {
+            native,
+            expected: "string",
+            got: type_name(x),
+        });
+    };
+
+    Ok(s)
 }
 
 // `<`, `<=`, `>`, `>=` work for numbers and strings; reject everything else

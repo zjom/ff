@@ -1,0 +1,6 @@
+[submodule "ff-book"]
+	path = ff-book
+	url = ../ff-book/
+[submodule "tree-sitter-ff"]
+	path = tree-sitter-ff
+	url = ../tree-sitter-ff

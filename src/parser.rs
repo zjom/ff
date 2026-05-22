@@ -122,6 +122,7 @@ fn build_pattern(pair: Pair<Rule>) -> Result<Pattern> {
         Rule::ident => Ok(Pattern::Ident(pair.as_str().to_string())),
         Rule::number => Ok(Pattern::Number(parse_number(pair.as_str())?)),
         Rule::string => Ok(Pattern::String(unquote(pair.as_str()))),
+        Rule::char => Ok(Pattern::Char(unquote_char(pair.as_str())?)),
         Rule::bool => Ok(Pattern::Bool(pair.as_str() == "true")),
         Rule::atom => Ok(Pattern::Atom(pair.as_str()[1..].to_string())),
         Rule::pattern_list => Ok(Pattern::List(
@@ -325,6 +326,7 @@ fn build_primary(pair: Pair<Rule>) -> Result<Expr> {
     match pair.as_rule() {
         Rule::number => Ok(Expr::Number(parse_number(pair.as_str())?)),
         Rule::string => Ok(Expr::String(unquote(pair.as_str()))),
+        Rule::char => Ok(Expr::Char(unquote_char(pair.as_str())?)),
         Rule::bool => Ok(Expr::Bool(pair.as_str() == "true")),
         Rule::atom => Ok(Expr::Atom(pair.as_str()[1..].to_string())),
         Rule::ident => Ok(Expr::Ident(pair.as_str().to_string())),
@@ -454,6 +456,36 @@ fn build_primary(pair: Pair<Rule>) -> Result<Expr> {
         Rule::expr => build_expr(pair),
         r => Err(anyhow!("unexpected primary: {:?}", r)),
     }
+}
+
+// Decode a single-quoted char literal — the grammar already restricts the body
+// to either one Unicode codepoint or one backslash-escape, so we only need to
+// translate the recognized escape sequences.
+fn unquote_char(s: &str) -> Result<char> {
+    let inner = &s[1..s.len() - 1];
+    let mut chars = inner.chars();
+    let first = chars
+        .next()
+        .ok_or_else(|| anyhow!("empty char literal"))?;
+    let c = if first == '\\' {
+        match chars.next() {
+            Some('n') => '\n',
+            Some('t') => '\t',
+            Some('r') => '\r',
+            Some('0') => '\0',
+            Some('\\') => '\\',
+            Some('\'') => '\'',
+            Some('"') => '"',
+            Some(other) => return Err(anyhow!("invalid char escape: \\{}", other)),
+            None => return Err(anyhow!("dangling escape in char literal")),
+        }
+    } else {
+        first
+    };
+    if chars.next().is_some() {
+        return Err(anyhow!("char literal must contain exactly one character"));
+    }
+    Ok(c)
 }
 
 fn unquote(s: &str) -> String {

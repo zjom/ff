@@ -17,6 +17,8 @@ keyword = @{
 // followed by `.` — the range syntax `[a..b]` needs the bare `..` to survive.
 number   = @{ ASCII_DIGIT+ ~ ("." ~ !"." ~ ASCII_DIGIT*)? }
 string   = @{ "\"" ~ ("\\" ~ ANY | !"\"" ~ ANY)* ~ "\"" }
+// Single-quoted UTF-8 character: one codepoint or one escape (`\n`, `\\`, ...).
+char     = @{ "'" ~ ("\\" ~ ANY | !"'" ~ ANY) ~ "'" }
 bool     = @{ ("true" | "false") ~ !(ASCII_ALPHANUMERIC | "_") }
 ident    = @{ !keyword ~ (ASCII_ALPHA | "_") ~ (ASCII_ALPHANUMERIC | "_")* }
 wildcard = @{ "_" ~ !(ASCII_ALPHANUMERIC | "_") }
@@ -150,6 +152,7 @@ pattern_atom = _{
     | pattern_set
     | number
     | string
+    | char
     | bool
     | atom
     | wildcard
@@ -261,6 +264,7 @@ primary = _{
     | import_expr
     | number
     | string
+    | char
     | bool
     | atom
     | list

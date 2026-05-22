@@ -165,12 +165,14 @@ fn cons_pattern_list_destructure() {
 
 #[test]
 fn cons_pattern_string_destructure() {
+    // Strings are sequences of chars: peeling yields a Char head and a
+    // String tail.
     assert_eq!(
         eval(
             r#"h :: t = "abc"
 h"#
         ),
-        r#""a""#
+        r#"'a'"#
     );
     assert_eq!(
         eval(

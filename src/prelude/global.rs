@@ -17,6 +17,27 @@ members! {
             (Value::String(left), Value::String(right)) => {
                 Ok(Value::String(format!("{}{}", left, right).into()))
             }
+            // Char ↔ string: a string is a sequence of chars, so the natural
+            // result of `'a' :: "bc"` is the string `"abc"`. Char :: Char
+            // and String :: Char follow the same rule.
+            (Value::Char(c), Value::String(s)) => {
+                let mut buf = String::with_capacity(c.len_utf8() + s.len());
+                buf.push(c);
+                buf.push_str(&s);
+                Ok(Value::String(buf.into()))
+            }
+            (Value::String(s), Value::Char(c)) => {
+                let mut buf = String::with_capacity(s.len() + c.len_utf8());
+                buf.push_str(&s);
+                buf.push(c);
+                Ok(Value::String(buf.into()))
+            }
+            (Value::Char(a), Value::Char(b)) => {
+                let mut buf = String::with_capacity(a.len_utf8() + b.len_utf8());
+                buf.push(a);
+                buf.push(b);
+                Ok(Value::String(buf.into()))
+            }
 
             (v, Value::Set(mut xs)) => {
                 xs.insert(v);
@@ -119,6 +140,7 @@ members! {
             Value::Unit => Value::Unit,
             Value::Number(_) => Value::Number(Rational::new().into()),
             Value::String(_) => Value::String("".into()),
+            Value::Char(_) => Value::Char('\0'),
             Value::Bool(_) => Value::Bool(false),
             Value::List(_) => Value::List(Vector::new()),
             Value::Object(_) => Value::Object(HashMap::new()),

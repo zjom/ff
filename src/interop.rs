@@ -428,6 +428,7 @@ fn value_to_json(v: Value) -> RuntimeResult<Json> {
         Value::Bool(b) => Json::Bool(b),
         Value::Number(rat) => rational_to_json(&rat)?,
         Value::String(s) => Json::String(s.to_string()),
+        Value::Char(c) => Json::String(c.to_string()),
         Value::Atom(name) => Json::String(format!(":{name}")),
         Value::List(xs) => Json::Array(
             xs.into_iter()

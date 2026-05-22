@@ -130,10 +130,7 @@ fn as_vec(native: &'static str, v: &Value) -> RuntimeResult<Vec<Value>> {
             .iter()
             .map(|(key, value)| Value::List(vector![key.clone(), value.clone()].into()))
             .collect()),
-        Value::String(s) => Ok(s
-            .chars()
-            .map(|c| Value::String(c.to_string().into()))
-            .collect()),
+        Value::String(s) => Ok(s.chars().map(Value::Char).collect()),
         Value::Cons { head, tail } => {
             let mut items = vec![(**head).clone()];
             let mut cur = tail.clone();

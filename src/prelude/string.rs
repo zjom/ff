@@ -42,9 +42,18 @@ members! {
         s.lines().map(|l| l.to_string()).collect()
     },
     join => |sep: String, parts: Vec<String>| -> String { parts.join(&sep) },
-    chars => |s: String| -> Vec<String> {
-        s.chars().map(|c| c.to_string()).collect()
-    },
+    // `chars` yields `Char` values — a string is conceptually a list of chars.
+    // Built with `native!` so the list elements are `Value::Char`, not strings.
+    chars => native!(1, |_env, args| {
+        let Value::String(s) = &args[0] else {
+            return Err(RuntimeError::NativeTypeError {
+                native: "String.chars",
+                expected: "string",
+                got: type_name(&args[0]),
+            });
+        };
+        Ok(Value::List(s.chars().map(Value::Char).collect()))
+    }),
     repeat => |n: usize, s: String| -> String { s.repeat(n) },
     reverse => |s: String| -> String { s.chars().rev().collect() },
     // Char-position slice; bounds are clamped to [0, len] and a reversed range

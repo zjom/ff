@@ -10,9 +10,18 @@ and this project adheres to [Semantic Versioning](http://semver.org/).
 ### Added
 - `List.force(list_or_cons)`
   - forces a list or cons spine into a list
+- `Char` value type — a single UTF-8 codepoint, written with single quotes:
+  `'a'`, `'漢'`, `'\n'`. A string is conceptually a list of chars; cons-peeling
+  a string now yields a `Char` head (e.g. `h :: t = "abc"` binds `h = 'a'`,
+  `t = "bc"`). `String.chars` returns a list of `Char`. `typeof('a') == :char`.
+  Char ↔ string cons composes a string: `'a' :: "bc"`, `"ab" :: 'c'`, and
+  `'a' :: 'b'` all yield strings; `'a' :: ['b', 'c']` yields a list.
 
 ### Changed
 - **BREAKING** `List` module now accepts any sequence (List, Cons-spine, Set, Object, String)
+- **BREAKING** cons-peeling a string in a pattern binds the head as a `Char`
+  rather than a 1-char `String` (e.g. `h :: _ = "hello"` now gives `h = 'h'`).
+  `String.chars` likewise returns chars now.
 
 ## [0.1.6] - 2025-05-21
 

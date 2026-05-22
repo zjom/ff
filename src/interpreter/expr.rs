@@ -171,6 +171,7 @@ pub fn eval_expr(expr: &Expr, env: &Env) -> RuntimeResult<Value> {
         Expr::Unit => Ok(Value::Unit),
         Expr::Number(n) => Ok(Value::Number(Arc::new(n.clone()))),
         Expr::String(s) => Ok(Value::String(s.as_str().into())),
+        Expr::Char(c) => Ok(Value::Char(*c)),
         Expr::Bool(b) => Ok(Value::Bool(*b)),
         Expr::Atom(name) => Ok(Value::Atom(name.as_str().into())),
         Expr::Ident(name) => {

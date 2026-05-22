@@ -39,6 +39,10 @@ pub enum Value {
     Unit,
     Number(Arc<Rational>),
     String(Arc<str>),
+    // Single UTF-8 codepoint. A string conceptually behaves as a list of these:
+    // cons-peeling a string yields a Char head, and `String.chars` returns
+    // Chars rather than 1-char strings.
+    Char(char),
     Bool(bool),
     // `:name` — Elixir-style atom. Equal iff names match; prints as `:name`.
     Atom(Arc<str>),
@@ -93,6 +97,7 @@ pub fn type_name(v: &Value) -> &'static str {
         Value::Unit => "unit",
         Value::Number(_) => "number",
         Value::String(_) => "string",
+        Value::Char(_) => "char",
         Value::Bool(_) => "bool",
         Value::Atom(_) => "atom",
         Value::List(_) => "list",
@@ -122,6 +127,7 @@ fn value_eq(a: &Value, b: &Value) -> bool {
         (Value::Unit, Value::Unit) => true,
         (Value::Number(x), Value::Number(y)) => x == y,
         (Value::String(x), Value::String(y)) => x == y,
+        (Value::Char(x), Value::Char(y)) => x == y,
         (Value::Bool(x), Value::Bool(y)) => x == y,
         (Value::Atom(x), Value::Atom(y)) => x == y,
         (Value::Pid(x), Value::Pid(y)) => x == y,
@@ -169,6 +175,7 @@ impl Hash for Value {
             Value::Unit => {}
             Value::Number(n) => n.to_string().hash(state),
             Value::String(s) => s.hash(state),
+            Value::Char(c) => c.hash(state),
             Value::Bool(b) => b.hash(state),
             Value::Atom(name) => name.hash(state),
             Value::List(xs) => {
@@ -283,6 +290,13 @@ fn flatten_cons(v: &Value) -> Option<Vec<Value>> {
                 items.extend(range_elems(&start, &end, inclusive));
                 return Some(items);
             }
+            // A Char terminator finalizes a char-list spine, just like a String
+            // terminator does — `'a' :: 'b'` flattens to `[Char('a'), Char('b')]`
+            // so it compares equal to `['a', 'b']` and to `"ab"`.
+            Value::Char(c) => {
+                items.push(Value::Char(c));
+                return Some(items);
+            }
             Value::Unit => return Some(items),
             _ => return None,
         }
@@ -290,9 +304,7 @@ fn flatten_cons(v: &Value) -> Option<Vec<Value>> {
 }
 
 fn string_chars(s: &str) -> Vec<Value> {
-    s.chars()
-        .map(|c| Value::String(c.to_string().into()))
-        .collect()
+    s.chars().map(Value::Char).collect()
 }
 
 fn pair(k: &Value, v: &Value) -> Value {
@@ -315,6 +327,17 @@ impl std::fmt::Display for Value {
             Value::Unit => write!(f, "()"),
             Value::Number(n) => write!(f, "{}", format_rational(n)),
             Value::String(s) => write!(f, "{:?}", s),
+            // Mirror the input syntax: `'c'`, with the same escape sequences
+            // the parser recognizes.
+            Value::Char(c) => match *c {
+                '\n' => write!(f, "'\\n'"),
+                '\t' => write!(f, "'\\t'"),
+                '\r' => write!(f, "'\\r'"),
+                '\0' => write!(f, "'\\0'"),
+                '\\' => write!(f, "'\\\\'"),
+                '\'' => write!(f, "'\\''"),
+                other => write!(f, "'{}'", other),
+            },
             Value::Bool(b) => write!(f, "{}", b),
             Value::Atom(name) => write!(f, ":{}", name),
             Value::List(xs) => {
@@ -393,6 +416,7 @@ pub fn format_pattern(p: &Pattern) -> String {
         Pattern::Ident(name) => name.clone(),
         Pattern::Number(n) => format_rational(n),
         Pattern::String(s) => format!("{:?}", s),
+        Pattern::Char(c) => Value::Char(*c).to_string(),
         Pattern::Bool(b) => b.to_string(),
         Pattern::Atom(name) => format!(":{}", name),
         Pattern::List(items) => {
@@ -488,19 +512,30 @@ fn fmt_cons(
             }
             write!(f, "}}")
         }
-        Value::String(s) => {
-            // String cons builds chars/substrings: write the concatenation
-            // back out as a single string literal.
+        // A spine made of chars and/or strings prints as one string literal —
+        // `'a' :: 'b' :: "cd"` and `"ab" :: 'c'` both display as `"abcd"` and
+        // `"abc"`. Any non-string/char item bails to the list-style fallback.
+        Value::String(_) | Value::Char(_) => {
             let mut buf = String::new();
+            let push_str_like = |buf: &mut String, v: &Value| -> bool {
+                match v {
+                    Value::String(t) => {
+                        buf.push_str(t);
+                        true
+                    }
+                    Value::Char(c) => {
+                        buf.push(*c);
+                        true
+                    }
+                    _ => false,
+                }
+            };
             for x in &items {
-                let Value::String(t) = x else {
-                    // Non-string head with a string terminator: fall back to
-                    // the list-style display rather than producing nonsense.
+                if !push_str_like(&mut buf, x) {
                     return fmt_cons_listish(f, &items, &terminator);
-                };
-                buf.push_str(t);
+                }
             }
-            buf.push_str(s);
+            push_str_like(&mut buf, &terminator);
             write!(f, "{:?}", buf)
         }
         _ => fmt_cons_listish(f, &items, &terminator),

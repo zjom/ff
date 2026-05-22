@@ -39,6 +39,7 @@ fn match_into(
         }
         Pattern::Number(n) => Ok(matches!(val, Value::Number(m) if **m == *n)),
         Pattern::String(s) => Ok(matches!(val, Value::String(t) if **t == **s)),
+        Pattern::Char(c) => Ok(matches!(val, Value::Char(d) if d == c)),
         Pattern::Bool(p) => Ok(matches!(val, Value::Bool(b) if b == p)),
         Pattern::Atom(name) => Ok(matches!(val, Value::Atom(n) if n.as_ref() == name.as_str())),
         Pattern::List(items) => match val {
@@ -102,7 +103,7 @@ fn match_into(
                 let Some(first) = s.chars().next() else {
                     return Ok(false);
                 };
-                let h = Value::String(first.to_string().into());
+                let h = Value::Char(first);
                 let t = Value::String(Arc::from(&s[first.len_utf8()..]));
                 if !match_into(head, &h, env, bindings)? {
                     return Ok(false);

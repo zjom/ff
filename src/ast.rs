@@ -27,6 +27,8 @@ pub enum Expr {
     Unit,
     Number(rug::Rational),
     String(String),
+    // `'c'` — a single UTF-8 character. Strings are sequences of these.
+    Char(char),
     Bool(bool),
     // `:name` — Elixir-style atom. Self-evaluating; equal by name.
     Atom(String),
@@ -87,6 +89,7 @@ pub enum Pattern {
     Ident(String),
     Number(rug::Rational),
     String(String),
+    Char(char),
     Bool(bool),
     Atom(String),
     List(Vec<PatternItem>),

@@ -1,7 +1,7 @@
-use crate::ast::Program;
 use crate::interpreter::{Env, Scope, eval_program};
 use crate::parser::parse;
 use crate::types::Inferer;
+use anyhow::Context;
 use rustyline::error::ReadlineError;
 use rustyline::history::FileHistory;
 use rustyline::validate::{ValidationContext, ValidationResult, Validator};
@@ -37,13 +37,6 @@ impl Validator for REPLHelper {
                 Ok(ValidationResult::Incomplete)
             }
         }
-    }
-}
-
-fn run_program(program: &Program, env: &Env) {
-    match eval_program(program, env) {
-        Ok(v) => println!("{}", v),
-        Err(e) => eprintln!("error: {}", e),
     }
 }
 
@@ -95,6 +88,8 @@ use crate::cli::ReplConfig;
 pub struct Repl {
     cfg: ReplConfig,
     rl: Editor<REPLHelper, FileHistory>,
+    env: Env,
+    inferer: Inferer,
 }
 
 impl Repl {
@@ -119,15 +114,21 @@ impl Repl {
             Err(e) => return Err(e.into()),
         }
 
-        Ok(Self { cfg, rl })
+        let env = Scope::new();
+        crate::prelude::install(&env);
+
+        // Persistent type-checker env, parallel to the runtime env. Built
+        // once with the prelude schemes; assignments grow it across lines.
+        let inferer = Inferer::new();
+        Ok(Self {
+            cfg,
+            rl,
+            env,
+            inferer,
+        })
     }
 
     pub fn run(&mut self) -> anyhow::Result<()> {
-        let env = Scope::new();
-        crate::prelude::install(&env);
-        // Persistent type-checker env, parallel to the runtime env. Built
-        // once with the prelude schemes; assignments grow it across lines.
-        let mut inferer = Inferer::new();
         println!("ff self — Ctrl-D to exit, blank line to submit/abort multi-line input");
         loop {
             let prompt = ">> ";
@@ -137,42 +138,9 @@ impl Repl {
                     if line.trim().is_empty() {
                         continue;
                     }
+
                     self.rl.add_history_entry(line.as_str()).ok();
-
-                    let trimmed = line.trim_start();
-                    if let Some(rest) = trimmed
-                        .strip_prefix("#show ")
-                        .or_else(|| trimmed.strip_prefix("#s "))
-                    {
-                        match show_type(rest, &mut inferer) {
-                            Ok(ty) => println!("{}", ty),
-                            Err(e) => eprintln!("{}", e),
-                        }
-                        let _ = self.save_history();
-                        continue;
-                    }
-
-                    match parse(&line) {
-                        Ok(program) => {
-                            // Type-check first; on failure roll back the
-                            // env so partial bindings don't leak.
-                            let mark = inferer.mark();
-                            match inferer.infer_program(&program) {
-                                Ok(_) => {
-                                    run_program(&program, &env);
-                                }
-                                Err(e) => {
-                                    inferer.restore(mark);
-                                    eprintln!("type error: {}", e);
-                                }
-                            }
-                        }
-                        Err(e) => {
-                            eprintln!("parse error: {}", e);
-                        }
-                    }
-                    // Save history after each successful command
-                    let _ = self.save_history();
+                    self.handle_command(Command::from_str(&line));
                 }
                 Err(ReadlineError::Interrupted) => {
                     // Ctrl-C: Clear the current buffer and start over
@@ -197,6 +165,39 @@ impl Repl {
 
         Ok(())
     }
+
+    fn handle_command(&mut self, command: Command) {
+        match self.execute_command(command) {
+            Ok(output) => {
+                println!("{}", output);
+                let _ = self.save_history();
+            }
+            Err(e) => eprintln!("{}", e),
+        }
+    }
+
+    /// Executes the command logic, returning the string to be printed on success.
+    fn execute_command(&mut self, command: Command) -> anyhow::Result<String> {
+        match command {
+            Command::Show { var } => show_type(var, &mut self.inferer),
+
+            Command::Input { line } => {
+                let program = parse(line).context("parse error")?;
+
+                let mark = self.inferer.mark();
+
+                // Run inference; rollback and bail if it fails
+                if let Err(e) = self.inferer.infer_program(&program) {
+                    self.inferer.restore(mark);
+                    return Err(anyhow::anyhow!("type error: {}", e));
+                }
+                let v = eval_program(&program, &self.env)
+                    .map_err(|e| anyhow::anyhow!("error: {}", e))?;
+
+                Ok(v.to_string())
+            }
+        }
+    }
 }
 
 impl Default for Repl {
@@ -209,5 +210,24 @@ impl TryFrom<ReplConfig> for Repl {
     type Error = anyhow::Error;
     fn try_from(value: ReplConfig) -> Result<Self, Self::Error> {
         Self::with_config(value)
+    }
+}
+
+enum Command<'a> {
+    Show { var: &'a str },
+    Input { line: &'a str },
+}
+
+impl<'a> Command<'a> {
+    fn from_str(s: &'a str) -> Self {
+        let trimmed = s.trim_start();
+        if let Some(var) = trimmed
+            .strip_prefix("#show ")
+            .or_else(|| trimmed.strip_prefix("#s "))
+        {
+            return Command::Show { var };
+        }
+
+        Command::Input { line: s }
     }
 }

@@ -53,6 +53,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/).
 - REPL `#repeat` (alias `#.`) reevaluates the last command
 
 ### Changed
+- **BREAKING** Removed arbitrary rational `Number` type in favour of `Float` and `Int` types. They are both limited to 64 bits.
 - **BREAKING** `List` module now accepts any sequence (List, Cons-spine, Set, Object, String)
 - **BREAKING** cons-peeling a string in a pattern binds the head as a `Char`
   rather than a 1-char `String` (e.g. `h :: _ = "hello"` now gives `h = 'h'`).

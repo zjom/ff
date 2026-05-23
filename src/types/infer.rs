@@ -34,7 +34,7 @@ impl Inferer {
         inf
     }
 
-    /// Snapshot of env length, so blocks (and REPL `:t` queries) can pop
+    /// Snapshot of env length, so blocks (and REPL `#s` queries) can pop
     /// back to it.
     pub fn mark(&self) -> usize {
         self.env.len()
@@ -81,8 +81,6 @@ impl Inferer {
     /// recursive let with generalization: bind the name to a fresh
     /// monomorphic var *before* inferring the RHS, then unify and
     /// generalize.
-    ///
-    /// Other pattern kinds (destructuring) are deferred to PR 3.
     fn infer_assignment(&mut self, pat: &Pattern, value: &Expr) -> Result<(), TypeError> {
         match pat {
             Pattern::Ident(name) => {
@@ -106,8 +104,7 @@ impl Inferer {
             }
             // Destructuring assignments: infer the RHS and unify against
             // the pattern's inferred type so destructured names get the
-            // right types. Object patterns still use the loose stub
-            // (PR 4 wires row inference).
+            // right types.
             other => {
                 let rhs_ty = self.infer_expr(value)?;
                 let pat_ty = self.bind_pattern(other)?;
@@ -117,10 +114,6 @@ impl Inferer {
         }
     }
 
-    /// PR 2 stub: walk a destructuring pattern and bind each Ident inside
-    /// to a fresh type var. Not sound, but unblocks existing tests that
-    /// use destructuring assignments. PR 3 replaces this with real
-    /// pattern-type inference.
     fn bind_destructuring_pattern_loose(&mut self, pat: &Pattern) {
         match pat {
             Pattern::Ident(name) => {
@@ -171,20 +164,13 @@ impl Inferer {
                 row.fields.insert(name.clone(), Type::Unit);
                 Ok(Type::Variant(row))
             }
-            Expr::Ident(name) => {
-                // Permissive in PR 2: identifiers introduced via cross-file
-                // imports or by stdlib.ff aren't in the type env yet, so
-                // give them a fresh var rather than erroring. PR 5 wires
-                // stdlib inference and PR 4 wires the module registry —
-                // this clause becomes a real Undefined error then.
-                match self.lookup(name) {
-                    Some(scheme) => {
-                        let scheme = scheme.clone();
-                        Ok(self.instantiate(&scheme))
-                    }
-                    None => Ok(self.table.fresh_ty_type()),
+            Expr::Ident(name) => match self.lookup(name) {
+                Some(scheme) => {
+                    let scheme = scheme.clone();
+                    Ok(self.instantiate(&scheme))
                 }
-            }
+                None => Ok(self.table.fresh_ty_type()),
+            },
             Expr::List(items) => {
                 let elem = self.table.fresh_ty_type();
                 for it in items {

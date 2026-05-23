@@ -1,8 +1,5 @@
 //! Hand-written type schemes for the Rust-native prelude functions in
-//! `src/prelude/global.rs`. Stdlib.ff-defined functions are inferred from
-//! their source in PR 5; for now we stub the most-used ones (`map`,
-//! `filter`, `|>`, `@<`, `@>`) here so user programs that depend on the
-//! prelude can still type-check.
+//! `src/prelude/global.rs`.
 
 use crate::types::type_ast::{Scheme, TyVarId, Type};
 

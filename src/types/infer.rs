@@ -225,8 +225,7 @@ impl Inferer {
                 if args.is_empty() {
                     // Zero-arg call `f()`: callee must be `Unit -> r`.
                     let r = self.table.fresh_ty_type();
-                    let expected =
-                        Type::Function(Box::new(Type::Unit), Box::new(r.clone()));
+                    let expected = Type::Function(Box::new(Type::Unit), Box::new(r.clone()));
                     self.table.unify(&callee_ty, &expected)?;
                     return Ok(r);
                 }
@@ -236,8 +235,7 @@ impl Inferer {
                 for arg in args {
                     let a_ty = self.infer_expr(arg)?;
                     let r = self.table.fresh_ty_type();
-                    let expected =
-                        Type::Function(Box::new(a_ty), Box::new(r.clone()));
+                    let expected = Type::Function(Box::new(a_ty), Box::new(r.clone()));
                     self.table.unify(&acc, &expected)?;
                     acc = r;
                 }
@@ -302,10 +300,10 @@ impl Inferer {
                 // fall back to an open object row — user-defined imports
                 // are parsed and run at runtime; statically we know
                 // nothing about their shape.
-                if let Expr::String(name) = target.as_ref() {
-                    if let Some(scheme) = crate::types::modules::lookup(name) {
-                        return Ok(self.instantiate(&scheme));
-                    }
+                if let Expr::String(name) = target.as_ref()
+                    && let Some(scheme) = crate::types::modules::lookup(name)
+                {
+                    return Ok(self.instantiate(&scheme));
                 }
                 let rv = self.table.fresh_row();
                 Ok(Type::Object(Row::empty_open(rv)))
@@ -545,10 +543,10 @@ fn collect_unbound(
 ) {
     // Only `shallow` if we know we're dealing with real ena keys. For
     // potentially-placeholder bound vars, peek first.
-    if let Type::Var(v) = t {
-        if skip_tys.contains(v) {
-            return;
-        }
+    if let Type::Var(v) = t
+        && skip_tys.contains(v)
+    {
+        return;
     }
     let t = table.shallow(t);
     match t {
@@ -585,13 +583,13 @@ fn collect_unbound_row(
 ) {
     // Walk fields without touching ena for the row's own tail until we've
     // confirmed it's not a skip.
-    if let RowTail::Var(v) = &row.tail {
-        if skip_rows.contains(v) {
-            for t in row.fields.values() {
-                collect_unbound(table, t, tys, rows, skip_tys, skip_rows);
-            }
-            return;
+    if let RowTail::Var(v) = &row.tail
+        && skip_rows.contains(v)
+    {
+        for t in row.fields.values() {
+            collect_unbound(table, t, tys, rows, skip_tys, skip_rows);
         }
+        return;
     }
     let row = table.shallow_row(row);
     for t in row.fields.values() {

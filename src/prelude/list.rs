@@ -128,7 +128,7 @@ fn as_vec(native: &'static str, v: &Value) -> RuntimeResult<Vec<Value>> {
         Value::Set(xs) => Ok(xs.iter().cloned().collect()),
         Value::Object(xs) => Ok(xs
             .iter()
-            .map(|(key, value)| Value::List(vector![key.clone(), value.clone()].into()))
+            .map(|(key, value)| Value::List(vector![key.clone(), value.clone()]))
             .collect()),
         Value::String(s) => Ok(s.chars().map(Value::Char).collect()),
         Value::Cons { head, tail } => {

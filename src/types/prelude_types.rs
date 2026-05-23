@@ -89,7 +89,12 @@ pub fn base_schemes() -> Vec<(String, Scheme)> {
     // Binary::Cons) — forall a. a -> List a -> List a
     v.push((
         "::".to_string(),
-        forall1(|a| arrow(a.clone(), arrow(Type::List(Box::new(a.clone())), Type::List(Box::new(a))))),
+        forall1(|a| {
+            arrow(
+                a.clone(),
+                arrow(Type::List(Box::new(a.clone())), Type::List(Box::new(a))),
+            )
+        }),
     ));
 
     // print/println — forall a. a -> Unit
@@ -116,13 +121,23 @@ pub fn base_schemes() -> Vec<(String, Scheme)> {
     // left compose: forall a b c. (b -> c) -> (a -> b) -> (a -> c)
     v.push((
         "@<".to_string(),
-        forall3(|a, b, c| arrow(arrow(b.clone(), c.clone()), arrow(arrow(a.clone(), b), arrow(a, c)))),
+        forall3(|a, b, c| {
+            arrow(
+                arrow(b.clone(), c.clone()),
+                arrow(arrow(a.clone(), b), arrow(a, c)),
+            )
+        }),
     ));
 
     // right compose: forall a b c. (a -> b) -> (b -> c) -> (a -> c)
     v.push((
         "@>".to_string(),
-        forall3(|a, b, c| arrow(arrow(a.clone(), b.clone()), arrow(arrow(b, c.clone()), arrow(a, c)))),
+        forall3(|a, b, c| {
+            arrow(
+                arrow(a.clone(), b.clone()),
+                arrow(arrow(b, c.clone()), arrow(a, c)),
+            )
+        }),
     ));
 
     // map: forall a b. (a -> b) -> List a -> List b
@@ -205,19 +220,13 @@ pub fn base_schemes() -> Vec<(String, Scheme)> {
     ));
 
     // assert: forall a. a -> a  (loose v1; the real assert is more nuanced)
-    v.push((
-        "assert".to_string(),
-        forall1(|a| arrow(a.clone(), a)),
-    ));
+    v.push(("assert".to_string(), forall1(|a| arrow(a.clone(), a))));
 
     // `none` — appears as both pattern and value in stdlib.ff. Treat as a
     // polymorphic empty list for v1 (it's used as the "empty" base case in
     // `map`, `filter`, etc.). PR 3 will refine this once match-pattern
     // inference is in place.
-    v.push((
-        "none".to_string(),
-        forall1(|a| Type::List(Box::new(a))),
-    ));
+    v.push(("none".to_string(), forall1(|a| Type::List(Box::new(a)))));
 
     // Built-in modules — closed-row schemes from the module registry. Each
     // member is polymorphic at access time (one fresh instantiation per

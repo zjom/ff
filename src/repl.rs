@@ -6,7 +6,6 @@ use rustyline::error::ReadlineError;
 use rustyline::history::FileHistory;
 use rustyline::validate::{ValidationContext, ValidationResult, Validator};
 use rustyline::{Completer, Editor, Helper, Highlighter, Hinter};
-use serde_json::to_string;
 
 #[derive(Completer, Helper, Highlighter, Hinter)]
 struct REPLHelper {}

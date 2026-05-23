@@ -228,10 +228,5 @@ pub fn base_schemes() -> Vec<(String, Scheme)> {
     for (name, scheme) in crate::types::modules::module_schemes() {
         v.push((name, scheme));
     }
-    // README/stdlib.ff use `IO` (uppercase). Alias it to `Io`.
-    if let Some(io) = crate::types::modules::lookup("Io") {
-        v.push(("IO".to_string(), io));
-    }
-
     v
 }

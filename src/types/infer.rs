@@ -296,11 +296,17 @@ impl Inferer {
                 self.restore(mark);
                 Ok(last)
             }
-            Expr::Import(_) => {
-                // v1: any imported value is typed as a fully open object so
-                // field accesses unify against an unconstrained row. PR 4
-                // wires `Access`; a later PR adds a module registry to
-                // tighten this.
+            Expr::Import(target) => {
+                // If the target is a string literal naming a known module,
+                // return that module's scheme (instantiated). Otherwise,
+                // fall back to an open object row — user-defined imports
+                // are parsed and run at runtime; statically we know
+                // nothing about their shape.
+                if let Expr::String(name) = target.as_ref() {
+                    if let Some(scheme) = crate::types::modules::lookup(name) {
+                        return Ok(self.instantiate(&scheme));
+                    }
+                }
                 let rv = self.table.fresh_row();
                 Ok(Type::Object(Row::empty_open(rv)))
             }

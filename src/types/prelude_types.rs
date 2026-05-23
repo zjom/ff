@@ -4,7 +4,7 @@
 //! `filter`, `|>`, `@<`, `@>`) here so user programs that depend on the
 //! prelude can still type-check.
 
-use crate::types::type_ast::{Row, RowTail, Scheme, TyVarId, Type};
+use crate::types::type_ast::{Scheme, TyVarId, Type};
 
 /// Helper: scheme `forall a. body` where `body` is constructed with the
 /// given closure receiving the singleton type var.
@@ -219,26 +219,18 @@ pub fn base_schemes() -> Vec<(String, Scheme)> {
         forall1(|a| Type::List(Box::new(a))),
     ));
 
-    // Imported modules — open object rows so any field access typechecks.
-    // A bound row var on each scheme means each `use` site gets its own
-    // fresh row, accumulating known fields per use. A real module registry
-    // (later PR) will close these into concrete field sets.
-    use crate::types::type_ast::RowVarId;
-    for module in [
-        "Object", "Actor", "String", "IO", "Json", "Http", "Env", "Fs", "List",
-    ] {
-        let rv = RowVarId(0);
-        v.push((
-            module.to_string(),
-            Scheme {
-                ty_vars: vec![],
-                row_vars: vec![rv],
-                body: Type::Object(Row {
-                    fields: Default::default(),
-                    tail: RowTail::Var(rv),
-                }),
-            },
-        ));
+    // Built-in modules — closed-row schemes from the module registry. Each
+    // member is polymorphic at access time (one fresh instantiation per
+    // `Module.field` access), giving you precise types for `String.len`,
+    // `List.head`, etc. Schemes' field types are exact for known runtime
+    // contracts and use polymorphic placeholders where the runtime is
+    // dynamic (e.g. `Json.parse`, `Http.get`).
+    for (name, scheme) in crate::types::modules::module_schemes() {
+        v.push((name, scheme));
+    }
+    // README/stdlib.ff use `IO` (uppercase). Alias it to `Io`.
+    if let Some(io) = crate::types::modules::lookup("Io") {
+        v.push(("IO".to_string(), io));
     }
 
     v

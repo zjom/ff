@@ -1,6 +1,7 @@
 pub mod display;
 pub mod error;
 pub mod infer;
+pub mod modules;
 pub mod prelude_types;
 pub mod type_ast;
 pub mod unify;

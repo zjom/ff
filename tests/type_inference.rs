@@ -580,3 +580,115 @@ fn pretty_object_row() {
     let s = pretty_type(&ty);
     assert!(s.contains("name: String") && s.contains("age: Number"), "got: {}", s);
 }
+
+// ---- Module registry -------------------------------------------------------
+
+#[test]
+fn string_upper_typechecks() {
+    assert_eq!(infer("String.upper(\"hi\")"), "String");
+}
+
+#[test]
+fn string_upper_rejects_number() {
+    let err = infer_err("String.upper(42)");
+    assert!(err.contains("String") || err.contains("Number"), "got: {}", err);
+}
+
+#[test]
+fn string_len_returns_number() {
+    assert_eq!(infer("String.len(\"hello\")"), "Number");
+}
+
+#[test]
+fn string_split_returns_list_string() {
+    assert_eq!(infer("String.split(\",\", \"a,b,c\")"), "List String");
+}
+
+#[test]
+fn list_head_polymorphic() {
+    // Each access to List.head should fresh-instantiate. Two calls at
+    // different element types must both type-check.
+    assert_eq!(
+        infer(
+            "a = List.head([1, 2, 3])
+             b = List.head([\"a\", \"b\"])
+             a + 1"
+        ),
+        "Number"
+    );
+}
+
+#[test]
+fn list_head_rejects_string_input() {
+    let err = infer_err("List.head(\"hi\")");
+    assert!(err.contains("List") || err.contains("String"), "got: {}", err);
+}
+
+#[test]
+fn list_concat_threads_element_type() {
+    assert_eq!(
+        infer("List.concat([1, 2], [3, 4])"),
+        "List Number"
+    );
+}
+
+#[test]
+fn list_concat_mismatched_elements_errors() {
+    let err = infer_err("List.concat([1, 2], [\"a\", \"b\"])");
+    assert!(err.contains("Number") || err.contains("String"), "got: {}", err);
+}
+
+#[test]
+fn list_len_returns_number() {
+    assert_eq!(infer("List.len([1, 2, 3])"), "Number");
+}
+
+#[test]
+fn list_is_empty_returns_bool() {
+    assert_eq!(infer("List.is_empty([1, 2, 3])"), "Bool");
+}
+
+#[test]
+fn import_known_module_uses_registry() {
+    // `Object = import "Object"` should make Object.get / Object.put typed.
+    assert_eq!(
+        infer(
+            "M = import \"List\"
+             M.len([1, 2, 3])"
+        ),
+        "Number"
+    );
+}
+
+#[test]
+fn import_unknown_module_is_open_object() {
+    // Unknown imports fall back to fresh open object; any field access works.
+    let ty = infer("(import \"./foo.ff\").bar");
+    // Just needs to type-check (returns a fresh var).
+    assert!(!ty.is_empty());
+}
+
+#[test]
+fn json_parse_polymorphic_in_result() {
+    // Json.parse : String -> a. Caller decides the result shape; the
+    // inferred type is just a type variable.
+    let ty = infer(
+        "x = Json.parse(\"{}\")
+         x",
+    );
+    assert!(ty.starts_with('t'), "expected a type variable, got: {}", ty);
+}
+
+#[test]
+fn json_parse_constrained_by_use() {
+    // When the result is forced into a numeric context, parse's `a` is
+    // constrained to Number.
+    assert_eq!(infer("Json.parse(\"42\") + 1"), "Number");
+}
+
+#[test]
+fn io_stdout_returns_object() {
+    // IO.stdout() returns an object — accessing fields on it should work.
+    let ty = infer("IO.stdout()");
+    assert!(ty.contains("{") || ty.contains("|"), "got: {}", ty);
+}

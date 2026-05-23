@@ -37,7 +37,7 @@ pub enum Expr {
     Object(Vec<(Expr, Expr)>),
     Set(Vec<Expr>),
     Function {
-        params: Vec<Pattern>,
+        param: Option<Pattern>,
         body: Box<Expr>,
     },
     If {

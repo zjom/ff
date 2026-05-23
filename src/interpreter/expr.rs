@@ -50,18 +50,20 @@ pub fn run(program: &Program) -> RuntimeResult<Value> {
 pub fn apply(env: &Env, callee: Value, arg_vals: Vec<Value>) -> RuntimeResult<Value> {
     match callee {
         Value::Function {
-            params,
+            param,
             body,
             env: fn_env,
         } => {
-            if params.len() != arg_vals.len() {
+            let expected = if param.is_some() { 1 } else { 0 };
+            if expected != arg_vals.len() {
                 return Err(RuntimeError::ArityMismatch {
-                    expected: params.len(),
+                    expected,
                     got: arg_vals.len(),
                 });
             }
             let scope = Scope::child(fn_env);
-            for (p, a) in params.iter().zip(arg_vals) {
+            if let Some(p) = &param {
+                let a = arg_vals.into_iter().next().unwrap();
                 let bindings = match_pattern(p, &a, &scope)?
                     .ok_or(RuntimeError::AssignmentPatternFailed)?;
                 for (k, v) in bindings {
@@ -200,8 +202,8 @@ pub fn eval_expr(expr: &Expr, env: &Env) -> RuntimeResult<Value> {
             }
             Ok(Value::Set(out))
         }
-        Expr::Function { params, body } => Ok(Value::Function {
-            params: params.clone(),
+        Expr::Function { param, body } => Ok(Value::Function {
+            param: param.clone(),
             body: (**body).clone(),
             env: env.clone(),
         }),

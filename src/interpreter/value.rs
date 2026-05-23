@@ -65,7 +65,7 @@ pub enum Value {
         tail: Arc<Mutex<LazyState>>,
     },
     Function {
-        params: Vec<Pattern>,
+        param: Option<Pattern>,
         body: Expr,
         env: Env,
     },
@@ -392,14 +392,10 @@ impl std::fmt::Display for Value {
                 write!(f, "]")
             }
             Value::Cons { head, tail } => fmt_cons(f, head, tail),
-            Value::Function { params, .. } => write!(
+            Value::Function { param, .. } => write!(
                 f,
                 "<fn ({})>",
-                params
-                    .iter()
-                    .map(format_pattern)
-                    .collect::<Vec<_>>()
-                    .join(", ")
+                param.as_ref().map(format_pattern).unwrap_or_default()
             ),
             Value::Native { name, .. } => write!(f, "<native {}>", name),
             Value::Pid(id) => write!(f, "#PID<{}>", id),

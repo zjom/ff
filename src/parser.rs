@@ -417,7 +417,7 @@ fn build_primary(pair: Pair<Rule>) -> Result<Expr> {
                     // `$match$` is not a valid user ident so it can't collide.
                     let param = "$match$".to_string();
                     Ok(Expr::Function {
-                        params: vec![Pattern::Ident(param.clone())],
+                        param: Some(Pattern::Ident(param.clone())),
                         body: Box::new(Expr::Match {
                             scrutinee: Box::new(Expr::Ident(param)),
                             arms,
@@ -507,16 +507,16 @@ fn parse_number(s: &str) -> Result<Rational> {
 // Multi-param `(x, y, z) => body` desugars to `(x) => (y) => (z) => body`.
 // Zero-param functions are preserved as-is.
 fn curry_function(params: Vec<Pattern>, body: Expr) -> Expr {
-    if params.len() <= 1 {
+    if params.is_empty() {
         return Expr::Function {
-            params,
+            param: None,
             body: Box::new(body),
         };
     }
     let mut acc = body;
     for p in params.into_iter().rev() {
         acc = Expr::Function {
-            params: vec![p],
+            param: Some(p),
             body: Box::new(acc),
         };
     }

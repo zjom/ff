@@ -6,6 +6,7 @@ use rustyline::error::ReadlineError;
 use rustyline::history::FileHistory;
 use rustyline::validate::{ValidationContext, ValidationResult, Validator};
 use rustyline::{Completer, Editor, Helper, Highlighter, Hinter};
+use serde_json::to_string;
 
 #[derive(Completer, Helper, Highlighter, Hinter)]
 struct REPLHelper {}
@@ -180,8 +181,26 @@ impl Repl {
     fn execute_command(&mut self, command: Command) -> anyhow::Result<String> {
         match command {
             Command::Show { var } => show_type(var, &mut self.inferer),
+            Command::Repeat => {
+                let line = self
+                    .rl
+                    .history()
+                    .iter()
+                    .rev()
+                    .skip_while(|c| c.starts_with("#"))
+                    .take(1)
+                    .next()
+                    .ok_or(anyhow::anyhow!("nothing to repeat"))
+                    .cloned();
 
-            Command::Input { line } => {
+                line.and_then(|line| {
+                    self.execute_command(Command::Program {
+                        line: line.as_str(),
+                    })
+                })
+            }
+
+            Command::Program { line } => {
                 let program = parse(line).context("parse error")?;
 
                 let mark = self.inferer.mark();
@@ -215,12 +234,16 @@ impl TryFrom<ReplConfig> for Repl {
 
 enum Command<'a> {
     Show { var: &'a str },
-    Input { line: &'a str },
+    Repeat,
+    Program { line: &'a str },
 }
 
 impl<'a> Command<'a> {
     fn from_str(s: &'a str) -> Self {
         let trimmed = s.trim_start();
+        if trimmed.starts_with("#repeat") || trimmed.starts_with("#.") {
+            return Command::Repeat;
+        }
         if let Some(var) = trimmed
             .strip_prefix("#show ")
             .or_else(|| trimmed.strip_prefix("#s "))
@@ -228,6 +251,6 @@ impl<'a> Command<'a> {
             return Command::Show { var };
         }
 
-        Command::Input { line: s }
+        Command::Program { line: s }
     }
 }

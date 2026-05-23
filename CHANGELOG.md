@@ -8,6 +8,32 @@ and this project adheres to [Semantic Versioning](http://semver.org/).
 ## [Unreleased]
 
 ### Added
+- **Hindley-Milner type inference** with row types, run between parse and
+  eval. Programs are type-checked before any code runs; type-correct
+  programs behave exactly as before.
+  - Surfaces:
+    - REPL `#show EXPR` (alias `#s EXPR`) prints the inferred type. The
+      REPL maintains a persistent type env across the session, so
+      `#s f` works after `f = ...`.
+    - `ff --check FILE` parses and type-checks a file without running it,
+      printing the inferred program type or a type error.
+    - `eval_file` / `eval_source` now type-check before evaluation; type
+      errors abort with a clear message.
+  - Inferred shape: `Number`, `String`, `Char`, `Bool`, `Unit`, `Pid`,
+    `Range`, `List a`, `Set a`, `a -> b`, structural records
+    `{name: T, ... | r}`, polymorphic atom variants `[| :ok, :err | r |]`,
+    `let`-polymorphism with proper generalization (recursive bindings work).
+  - **Module registry**: built-in modules have closed-row schemes with
+    per-member polymorphism. `String.upper`, `String.len`, `List.head`,
+    `List.concat`, `Object.get`, `Json.parse`, `Http.get`, `Io.stdout`,
+    `Fs.open`, `Env.var`, `Actor.spawn`, etc. all have honest types and
+    catch mis-typed arguments (`String.upper(42)` is a type error;
+    `List.concat([1,2], ["a","b"])` is a type error). Modules accessed
+    via `import "X"` use the registry too when `X` is a known name.
+  - Type-checker is permissive on constructs the static system can't
+    precisely model (unknown identifiers, non-atom-keyed objects, lazy
+    cons spines): these decay to fresh type variables rather than hard
+    errors, so existing programs continue to type-check.
 - `String.from_chars(seq)`
   - inverse of `String.chars`: realizes a sequence of chars (and/or string
     fragments) into a real `String`. Accepts a `List`, a `Cons` spine

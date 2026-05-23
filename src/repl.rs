@@ -40,9 +40,9 @@ impl Validator for REPLHelper {
     }
 }
 
-/// `:type EXPR` / `:t EXPR`. Parses the rest of the line as a program and
+/// `%show EXPR` / `%s EXPR`. Parses the rest of the line as a program and
 /// infers its type against the REPL's persistent type env, then rolls back
-/// any bindings the query introduced so `:t f = ...` doesn't bind `f`.
+/// any bindings the query introduced so `%t f = ...` doesn't bind `f`.
 fn show_type(src: &str, inf: &mut Inferer) -> anyhow::Result<String> {
     let program = parse(src).map_err(|e| anyhow::anyhow!("parse error: {}", e))?;
     let mark = inf.mark();

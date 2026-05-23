@@ -141,8 +141,8 @@ impl Repl {
 
                     let trimmed = line.trim_start();
                     if let Some(rest) = trimmed
-                        .strip_prefix(":type ")
-                        .or_else(|| trimmed.strip_prefix(":t "))
+                        .strip_prefix("#show ")
+                        .or_else(|| trimmed.strip_prefix("#s "))
                     {
                         match show_type(rest, &mut inferer) {
                             Ok(ty) => println!("{}", ty),

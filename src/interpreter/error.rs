@@ -126,7 +126,7 @@ pub enum RuntimeError {
     NativeTypeError {
         native: &'static str,
         expected: &'static str,
-        got: &'static str,
+        got: String,
     },
 
     #[error("unsupported operation: {0}")]

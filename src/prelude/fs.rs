@@ -18,7 +18,7 @@ members! {
             return Err(RuntimeError::NativeTypeError {
                 native: "Fs.open",
                 expected: "string",
-                got: type_name(&args[0]),
+                got: type_name(&args[0]).into(),
             });
         };
         if !Path::new(&**path).exists() {
@@ -34,7 +34,7 @@ members! {
             return Err(RuntimeError::NativeTypeError {
                 native: "Fs.read_dir",
                 expected: "string",
-                got: type_name(&args[0]),
+                got: type_name(&args[0]).into(),
             });
         };
         Ok(match fs::read_dir(&**path) {
@@ -137,7 +137,7 @@ fn bytes_stream(mut bytes: Bytes<BufReader<File>>) -> RuntimeResult<Value> {
                     bytes_stream(bytes)
                 }))));
                 Ok(Value::Cons {
-                    head: Arc::new(ok_tuple(Value::Number(Arc::new(p.into())))),
+                    head: Arc::new(ok_tuple(Value::Int(p as i64))),
                     tail,
                 })
             }

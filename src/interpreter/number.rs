@@ -86,13 +86,7 @@ pub(super) fn format_rational(r: &Rational) -> String {
     format!("{}{}.{}", sign, &padded[..split], &padded[split..])
 }
 
-pub(super) fn rat_succ(r: &Rational) -> Rational {
-    let mut out = r.clone();
-    out += 1;
-    out
-}
-
-pub(super) fn range_has_elem(cur: &Rational, end: Option<&Rational>, inclusive: bool) -> bool {
+pub(super) fn range_has_elem(cur: i64, end: Option<i64>, inclusive: bool) -> bool {
     match end {
         None => true,
         Some(e) => {

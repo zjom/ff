@@ -77,11 +77,10 @@
 use std::sync::Arc;
 
 use im::vector;
-use rug::{Integer, Rational};
 use serde::de::DeserializeOwned;
 use serde::ser::{SerializeSeq, Serializer};
 pub use serde::{Deserialize, Serialize};
-use serde_json::{Number as JsonNumber, Value as Json};
+use serde_json::{Value as Json, json};
 
 use crate::interpreter::{Env, NativeFn, RuntimeError, RuntimeResult, Value, define};
 
@@ -395,7 +394,17 @@ fn json_to_value(j: Json) -> Value {
     match j {
         Json::Null => Value::Unit,
         Json::Bool(b) => Value::Bool(b),
-        Json::Number(n) => Value::Number(Arc::new(json_number_to_rational(&n))),
+        Json::Number(n) => {
+            if let Some(i) = n.as_i64() {
+                Value::Int(i)
+            } else if let Some(u) = n.as_u64() {
+                Value::Int(u as i64)
+            } else if let Some(f) = n.as_f64() {
+                Value::Float(f)
+            } else {
+                Value::Int(0)
+            }
+        }
         Json::String(s) => match s.strip_prefix(':') {
             Some(rest) => Value::Atom(rest.into()),
             None => Value::String(s.into()),
@@ -410,23 +419,12 @@ fn json_to_value(j: Json) -> Value {
     }
 }
 
-fn json_number_to_rational(n: &JsonNumber) -> Rational {
-    if let Some(i) = n.as_i64() {
-        Rational::from(i)
-    } else if let Some(u) = n.as_u64() {
-        Rational::from(u)
-    } else if let Some(f) = n.as_f64() {
-        Rational::from_f64(f).unwrap_or_default()
-    } else {
-        Rational::new()
-    }
-}
-
 fn value_to_json(v: Value) -> RuntimeResult<Json> {
     Ok(match v {
         Value::Unit => Json::Null,
         Value::Bool(b) => Json::Bool(b),
-        Value::Number(rat) => rational_to_json(&rat)?,
+        Value::Float(n) => json!(n),
+        Value::Int(n) => json!(n),
         Value::String(s) => Json::String(s.to_string()),
         Value::Char(c) => Json::String(c.to_string()),
         Value::Atom(name) => Json::String(format!(":{name}")),
@@ -459,23 +457,6 @@ fn value_to_json(v: Value) -> RuntimeResult<Json> {
         }
         Value::Pid(_) => return Err(RuntimeError::PidDeserialize),
     })
-}
-
-fn rational_to_json(rat: &Rational) -> RuntimeResult<Json> {
-    let denom = rat.denom();
-    if denom == &Integer::from(1) {
-        let num = rat.numer();
-        if let Some(i) = num.to_i64() {
-            return Ok(Json::Number(JsonNumber::from(i)));
-        }
-        if let Some(u) = num.to_u64() {
-            return Ok(Json::Number(JsonNumber::from(u)));
-        }
-    }
-    let f = rat.to_f64();
-    let n = JsonNumber::from_f64(f)
-        .ok_or_else(|| RuntimeError::CannotRepresentAsFloat(rat.to_string()))?;
-    Ok(Json::Number(n))
 }
 
 macro_rules! impl_into_native {

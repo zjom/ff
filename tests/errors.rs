@@ -11,7 +11,7 @@ fn undefined_variable() {
 fn type_error_arithmetic() {
     let msg = eval_err(r#"1 + "two""#);
     assert!(
-        msg.contains("Add") || msg.contains("number"),
+        msg.contains("int*int") || msg.contains("float*float"),
         "got: {}",
         msg
     );

@@ -120,5 +120,5 @@ fn multi_char_literal_is_parse_error() {
 fn char_int_arithmetic_is_type_error() {
     // `+` is number-only; chars don't auto-promote.
     let msg = eval_err("'a' + 1");
-    assert!(msg.contains("number"), "got: {}", msg);
+    assert!(msg.contains("int*int"), "got: {}", msg);
 }

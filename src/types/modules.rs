@@ -136,7 +136,7 @@ fn list_module() -> Scheme {
     // len : ∀a. List a -> Number
     {
         let a = b.ty();
-        f.insert("len".into(), arrow(list(a), Type::Number));
+        f.insert("len".into(), arrow(list(a), Type::Int));
     }
     // head : ∀a. List a -> a   (runtime returns Unit if empty — lossy)
     {
@@ -156,10 +156,7 @@ fn list_module() -> Scheme {
     // nth : ∀a. Number -> List a -> a
     {
         let a = b.ty();
-        f.insert(
-            "nth".into(),
-            arrow(Type::Number, arrow(list(a.clone()), a)),
-        );
+        f.insert("nth".into(), arrow(Type::Int, arrow(list(a.clone()), a)));
     }
     // is_empty : ∀a. List a -> Bool
     {
@@ -179,7 +176,7 @@ fn list_module() -> Scheme {
         let a = b.ty();
         f.insert(
             "index_of".into(),
-            arrow(a.clone(), arrow(list(a), Type::Number)),
+            arrow(a.clone(), arrow(list(a), Type::Int)),
         );
     }
     // reverse : ∀a. List a -> List a
@@ -213,7 +210,7 @@ fn list_module() -> Scheme {
         let a = b.ty();
         f.insert(
             "drop".into(),
-            arrow(Type::Number, arrow(list(a.clone()), list(a))),
+            arrow(Type::Int, arrow(list(a.clone()), list(a))),
         );
     }
     // take : ∀a. Number -> List a -> List a
@@ -221,7 +218,7 @@ fn list_module() -> Scheme {
         let a = b.ty();
         f.insert(
             "take".into(),
-            arrow(Type::Number, arrow(list(a.clone()), list(a))),
+            arrow(Type::Int, arrow(list(a.clone()), list(a))),
         );
     }
     b.build(f)
@@ -244,7 +241,7 @@ fn string_module() -> Scheme {
             arrow(Type::String, arrow(list(a), Type::String)),
         );
     }
-    f.insert("len".into(), arrow(Type::String, Type::Number));
+    f.insert("len".into(), arrow(Type::String, Type::Int));
     f.insert("upper".into(), arrow(Type::String, Type::String));
     f.insert("lower".into(), arrow(Type::String, Type::String));
     f.insert("trim".into(), arrow(Type::String, Type::String));
@@ -275,20 +272,14 @@ fn string_module() -> Scheme {
     );
     f.insert(
         "split_at".into(),
-        arrow(Type::Number, arrow(Type::String, list(Type::String))),
+        arrow(Type::Int, arrow(Type::String, list(Type::String))),
     );
-    f.insert(
-        "lines".into(),
-        arrow(Type::String, list(Type::String)),
-    );
+    f.insert("lines".into(), arrow(Type::String, list(Type::String)));
     f.insert(
         "join".into(),
         arrow(Type::String, arrow(list(Type::String), Type::String)),
     );
-    f.insert(
-        "chars".into(),
-        arrow(Type::String, list(Type::Char)),
-    );
+    f.insert("chars".into(), arrow(Type::String, list(Type::Char)));
     // from_chars accepts list of chars / cons-spine / string — loosely typed
     {
         let a = b.ty();
@@ -296,19 +287,19 @@ fn string_module() -> Scheme {
     }
     f.insert(
         "repeat".into(),
-        arrow(Type::Number, arrow(Type::String, Type::String)),
+        arrow(Type::Int, arrow(Type::String, Type::String)),
     );
     f.insert("reverse".into(), arrow(Type::String, Type::String));
     f.insert(
         "slice".into(),
         arrow(
-            Type::Number,
-            arrow(Type::Number, arrow(Type::String, Type::String)),
+            Type::Int,
+            arrow(Type::Int, arrow(Type::String, Type::String)),
         ),
     );
     f.insert(
         "index_of".into(),
-        arrow(Type::String, arrow(Type::String, Type::Number)),
+        arrow(Type::String, arrow(Type::String, Type::Int)),
     );
     // parse_int / parse_float return [:ok, n] | [:error, e] — lossy polymorphic
     {
@@ -363,10 +354,7 @@ fn http_module() -> Scheme {
     }
     for name in ["post", "put", "patch"] {
         let a = b.ty();
-        f.insert(
-            name.into(),
-            arrow(Type::String, arrow(Type::String, a)),
-        );
+        f.insert(name.into(), arrow(Type::String, arrow(Type::String, a)));
     }
     // request : ∀opts a r. Object{|r} -> a   (caller passes an opts record)
     {
@@ -381,10 +369,7 @@ fn env_module() -> Scheme {
     let mut b = Builder::new();
     let mut f = BTreeMap::new();
     // args : Unit -> List String
-    f.insert(
-        "args".into(),
-        arrow(Type::Unit, list(Type::String)),
-    );
+    f.insert("args".into(), arrow(Type::Unit, list(Type::String)));
     // vars : Unit -> Object{|r}
     {
         let r = b.row();
@@ -449,10 +434,7 @@ fn actor_module() -> Scheme {
     // stop : Pid -> Unit
     f.insert("stop".into(), arrow(Type::Pid, Type::Unit));
     // run_until_idle : Unit -> Unit
-    f.insert(
-        "run_until_idle".into(),
-        arrow(Type::Unit, Type::Unit),
-    );
+    f.insert("run_until_idle".into(), arrow(Type::Unit, Type::Unit));
     b.build(f)
 }
 

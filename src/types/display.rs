@@ -6,7 +6,9 @@ use std::collections::HashMap;
 
 use crate::types::type_ast::{Row, RowTail, RowVarId, Scheme, TyVarId, Type};
 
-const TY_NAMES: &[&str] = &["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m"];
+const TY_NAMES: &[&str] = &[
+    "a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m",
+];
 const ROW_NAMES: &[&str] = &["r", "s", "t", "u", "v", "w"];
 
 struct Names {
@@ -81,7 +83,8 @@ pub fn pretty_scheme(s: &Scheme) -> String {
 fn render_ty(ty: &Type, names: &mut Names, in_arg: bool) -> String {
     match ty {
         Type::Var(v) => names.ty(*v),
-        Type::Number => "Number".into(),
+        Type::Int => "Int".into(),
+        Type::Float => "Float".into(),
         Type::String => "String".into(),
         Type::Char => "Char".into(),
         Type::Bool => "Bool".into(),
@@ -91,12 +94,12 @@ fn render_ty(ty: &Type, names: &mut Names, in_arg: bool) -> String {
         Type::List(inner) => format!("List {}", render_paren(inner, names)),
         Type::Set(inner) => format!("Set {}", render_paren(inner, names)),
         Type::Function(a, b) => {
-            let s = format!("{} -> {}", render_paren(a, names), render_ty(b, names, false));
-            if in_arg {
-                format!("({})", s)
-            } else {
-                s
-            }
+            let s = format!(
+                "{} -> {}",
+                render_paren(a, names),
+                render_ty(b, names, false)
+            );
+            if in_arg { format!("({})", s) } else { s }
         }
         Type::Object(row) => format!("{{{}}}", render_row(row, names)),
         Type::Variant(row) => format!("[|{}|]", render_row(row, names)),

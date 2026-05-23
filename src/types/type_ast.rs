@@ -11,7 +11,8 @@ pub struct RowVarId(pub u32);
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Type {
     Var(TyVarId),
-    Number,
+    Int,
+    Float,
     String,
     Char,
     Bool,
@@ -142,7 +143,8 @@ impl fmt::Display for Type {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Type::Var(v) => write!(f, "t{}", v.0),
-            Type::Number => write!(f, "Number"),
+            Type::Int => write!(f, "Int"),
+            Type::Float => write!(f, "Float"),
             Type::String => write!(f, "String"),
             Type::Char => write!(f, "Char"),
             Type::Bool => write!(f, "Bool"),

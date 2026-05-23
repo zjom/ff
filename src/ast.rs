@@ -25,7 +25,8 @@ pub struct Assignment {
 #[derive(Debug, Clone, PartialEq)]
 pub enum Expr {
     Unit,
-    Number(rug::Rational),
+    Float(f64),
+    Int(i64),
     String(String),
     // `'c'` — a single UTF-8 character. Strings are sequences of these.
     Char(char),
@@ -87,7 +88,8 @@ pub enum Pattern {
     Wildcard,
     Unit,
     Ident(String),
-    Number(rug::Rational),
+    Int(i64),
+    Float(f64),
     String(String),
     Char(char),
     Bool(bool),

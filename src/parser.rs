@@ -4,7 +4,6 @@ use lazy_static::lazy_static;
 use pest::Parser;
 use pest::iterators::Pair;
 use pest::pratt_parser::{Assoc, Op, PrattParser};
-use rug::{Integer, Rational};
 
 #[derive(pest_derive::Parser)]
 #[grammar = "ff.pest"]
@@ -108,7 +107,8 @@ fn build_pattern(pair: Pair<Rule>) -> Result<Pattern> {
         }
         Rule::wildcard => Ok(Pattern::Wildcard),
         Rule::ident => Ok(Pattern::Ident(pair.as_str().to_string())),
-        Rule::number => Ok(Pattern::Number(parse_number(pair.as_str())?)),
+        Rule::float => Ok(Pattern::Float(pair.as_str().parse::<f64>()?)),
+        Rule::int => Ok(Pattern::Int(pair.as_str().parse::<i64>()?)),
         Rule::string => Ok(Pattern::String(unquote(pair.as_str()))),
         Rule::char => Ok(Pattern::Char(unquote_char(pair.as_str())?)),
         Rule::bool => Ok(Pattern::Bool(pair.as_str() == "true")),
@@ -297,7 +297,8 @@ fn build_range(pair: Pair<Rule>) -> Result<Expr> {
 
 fn build_primary(pair: Pair<Rule>) -> Result<Expr> {
     match pair.as_rule() {
-        Rule::number => Ok(Expr::Number(parse_number(pair.as_str())?)),
+        Rule::float => Ok(Expr::Float(pair.as_str().parse()?)),
+        Rule::int => Ok(Expr::Int(pair.as_str().parse()?)),
         Rule::string => Ok(Expr::String(unquote(pair.as_str()))),
         Rule::char => Ok(Expr::Char(unquote_char(pair.as_str())?)),
         Rule::bool => Ok(Expr::Bool(pair.as_str() == "true")),
@@ -483,25 +484,6 @@ fn unquote(s: &str) -> String {
         }
     }
     out
-}
-
-// The grammar guarantees `ASCII_DIGIT+ ("." ASCII_DIGIT*)?`, so the integer
-// part is always present; the fractional part may be empty (e.g. "3.").
-fn parse_number(s: &str) -> Result<Rational> {
-    match s.find('.') {
-        None => Ok(Rational::from(Integer::from_str_radix(s, 10)?)),
-        Some(dot) => {
-            let int_part = &s[..dot];
-            let frac_part = &s[dot + 1..];
-            let combined = format!("{}{}", int_part, frac_part);
-            let num = Integer::from_str_radix(&combined, 10)?;
-            let mut den = Integer::from(1);
-            for _ in 0..frac_part.len() {
-                den *= 10u32;
-            }
-            Ok(Rational::from((num, den)))
-        }
-    }
 }
 
 // Multi-param `(x, y, z) => body` desugars to `(x) => (y) => (z) => body`.

@@ -1,5 +1,4 @@
 use im::{HashMap, HashSet};
-use rug::Rational;
 use std::sync::{Arc, Mutex};
 
 use crate::ast::{AccessKey, ExportKind, Expr, Program, Statement, UnaryOp};
@@ -64,8 +63,8 @@ pub fn apply(env: &Env, callee: Value, arg_vals: Vec<Value>) -> RuntimeResult<Va
             let scope = Scope::child(fn_env);
             if let Some(p) = &param {
                 let a = arg_vals.into_iter().next().unwrap();
-                let bindings = match_pattern(p, &a, &scope)?
-                    .ok_or(RuntimeError::AssignmentPatternFailed)?;
+                let bindings =
+                    match_pattern(p, &a, &scope)?.ok_or(RuntimeError::AssignmentPatternFailed)?;
                 for (k, v) in bindings {
                     define(&scope, &k, v);
                 }
@@ -171,7 +170,8 @@ fn eval_statement(stmt: &Statement, env: &Env) -> RuntimeResult<Value> {
 pub fn eval_expr(expr: &Expr, env: &Env) -> RuntimeResult<Value> {
     match expr {
         Expr::Unit => Ok(Value::Unit),
-        Expr::Number(n) => Ok(Value::Number(Arc::new(n.clone()))),
+        Expr::Int(n) => Ok(Value::Int(*n)),
+        Expr::Float(n) => Ok(Value::Float(*n)),
         Expr::String(s) => Ok(Value::String(s.as_str().into())),
         Expr::Char(c) => Ok(Value::Char(*c)),
         Expr::Bool(b) => Ok(Value::Bool(*b)),
@@ -250,14 +250,14 @@ pub fn eval_expr(expr: &Expr, env: &Env) -> RuntimeResult<Value> {
             inclusive,
         } => {
             let start_v = eval_expr(start, env)?;
-            let Value::Number(s) = start_v else {
+            let Value::Int(s) = start_v else {
                 return Err(RuntimeError::RangeStartNotNumber(type_name(&start_v)));
             };
             let end_v = match end {
                 None => None,
                 Some(e) => {
                     let v = eval_expr(e, env)?;
-                    let Value::Number(n) = v else {
+                    let Value::Int(n) = v else {
                         return Err(RuntimeError::RangeEndNotNumber(type_name(&v)));
                     };
                     Some(n)
@@ -301,9 +301,8 @@ pub fn eval_expr(expr: &Expr, env: &Env) -> RuntimeResult<Value> {
         Expr::Unary { op, operand } => {
             let v = eval_expr(operand, env)?;
             match (op, v) {
-                (UnaryOp::Neg, Value::Number(n)) => {
-                    Ok(Value::Number(Arc::new(Rational::from(-n.as_ref()))))
-                }
+                (UnaryOp::Neg, Value::Float(n)) => Ok(Value::Float(-n)),
+                (UnaryOp::Neg, Value::Int(n)) => Ok(Value::Int(-n)),
                 (UnaryOp::Not, Value::Bool(b)) => Ok(Value::Bool(!b)),
                 (op, v) => Err(RuntimeError::UnaryTypeError {
                     op: *op,

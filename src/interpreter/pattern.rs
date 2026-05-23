@@ -1,5 +1,4 @@
 use im::Vector;
-use rug::Rational;
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -7,7 +6,7 @@ use crate::ast::{Pattern, PatternItem};
 
 use super::error::{RuntimeError, RuntimeResult};
 use super::expr::{eval_expr, force_tail};
-use super::number::{range_has_elem, rat_succ};
+use super::number::range_has_elem;
 use super::scope::Env;
 use super::value::Value;
 
@@ -37,7 +36,8 @@ fn match_into(
             bindings.insert(name.clone(), val.clone());
             Ok(true)
         }
-        Pattern::Number(n) => Ok(matches!(val, Value::Number(m) if **m == *n)),
+        Pattern::Int(n) => Ok(matches!(val, Value::Int(m) if *m == *n)),
+        Pattern::Float(n) => Ok(matches!(val, Value::Float(m) if *m == *n)),
         Pattern::String(s) => Ok(matches!(val, Value::String(t) if **t == **s)),
         Pattern::Char(c) => Ok(matches!(val, Value::Char(d) if d == c)),
         Pattern::Bool(p) => Ok(matches!(val, Value::Bool(b) if b == p)),
@@ -47,7 +47,7 @@ fn match_into(
                 start,
                 end,
                 inclusive,
-            } => match_seq_range(items, start, end.as_deref(), *inclusive, env, bindings),
+            } => match_seq_range(items, *start, *end, *inclusive, env, bindings),
             _ => match_seq(items, val, env, bindings),
         },
         Pattern::Object(entries) => match val {
@@ -128,16 +128,16 @@ fn match_into(
                 end,
                 inclusive,
             } => {
-                if !range_has_elem(start, end.as_deref(), *inclusive) {
+                if !range_has_elem(*start, *end, *inclusive) {
                     return Ok(false);
                 }
-                let h = Value::Number(start.clone());
+                let h = Value::Int(*start);
                 if !match_into(head, &h, env, bindings)? {
                     return Ok(false);
                 }
                 let t = Value::Range {
-                    start: Arc::new(rat_succ(start)),
-                    end: end.clone(),
+                    start: *start + 1,
+                    end: *end,
                     inclusive: *inclusive,
                 };
                 match_into(tail, &t, env, bindings)
@@ -164,14 +164,14 @@ fn match_into(
 
 fn match_seq_range(
     items: &[PatternItem],
-    start: &Arc<Rational>,
-    end: Option<&Rational>,
+    start: i64,
+    end: Option<i64>,
     inclusive: bool,
     env: &Env,
     bindings: &mut HashMap<String, Value>,
 ) -> RuntimeResult<bool> {
     let rest_idx = items.iter().position(|i| matches!(i, PatternItem::Rest(_)));
-    let mut cur: Rational = (**start).clone();
+    let mut cur = start;
     match rest_idx {
         None => {
             // Exact-length list pattern: peel one element per item, then the
@@ -180,16 +180,16 @@ fn match_seq_range(
                 let PatternItem::Pattern(p) = p else {
                     unreachable!()
                 };
-                if !range_has_elem(&cur, end, inclusive) {
+                if !range_has_elem(cur, end, inclusive) {
                     return Ok(false);
                 }
-                let elem = Value::Number(Arc::new(cur.clone()));
+                let elem = Value::Int(cur);
                 if !match_into(p, &elem, env, bindings)? {
                     return Ok(false);
                 }
                 cur += 1;
             }
-            if range_has_elem(&cur, end, inclusive) {
+            if range_has_elem(cur, end, inclusive) {
                 return Ok(false);
             }
             Ok(true)
@@ -210,10 +210,10 @@ fn match_seq_range(
                 let PatternItem::Pattern(p) = p else {
                     unreachable!()
                 };
-                if !range_has_elem(&cur, end, inclusive) {
+                if !range_has_elem(cur, end, inclusive) {
                     return Ok(false);
                 }
-                let elem = Value::Number(Arc::new(cur.clone()));
+                let elem = Value::Int(cur);
                 if !match_into(p, &elem, env, bindings)? {
                     return Ok(false);
                 }
@@ -223,8 +223,8 @@ fn match_seq_range(
                 bindings.insert(
                     name.clone(),
                     Value::Range {
-                        start: Arc::new(cur),
-                        end: end.map(|e| Arc::new(e.clone())),
+                        start: cur,
+                        end,
                         inclusive,
                     },
                 );

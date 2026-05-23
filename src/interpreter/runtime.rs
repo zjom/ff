@@ -140,7 +140,7 @@ pub fn spawn(env: &Env, template: Value) -> RuntimeResult<Value> {
         return Err(RuntimeError::NativeTypeError {
             native: "Actor.spawn",
             expected: "object template",
-            got: type_name(&template),
+            got: type_name(&template).into(),
         });
     }
 

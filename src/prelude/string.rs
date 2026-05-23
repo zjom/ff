@@ -15,7 +15,7 @@ members! {
             return Err(RuntimeError::NativeTypeError {
                 native: "String.format",
                 expected: "string",
-                got: type_name(&args[0]),
+                got: type_name(&args[0]).into(),
             });
         };
         let template = template.to_string();
@@ -49,7 +49,7 @@ members! {
             return Err(RuntimeError::NativeTypeError {
                 native: "String.chars",
                 expected: "string",
-                got: type_name(&args[0]),
+                got: type_name(&args[0]).into(),
             });
         };
         Ok(Value::List(s.chars().map(Value::Char).collect()))
@@ -129,7 +129,7 @@ fn push_chars(native: &'static str, v: &Value, out: &mut String) -> RuntimeResul
                         return Err(RuntimeError::NativeTypeError {
                             native,
                             expected: "char, string, or list of chars",
-                            got: type_name(&other),
+                            got: type_name(&other).into(),
                         });
                     }
                 }
@@ -138,7 +138,7 @@ fn push_chars(native: &'static str, v: &Value, out: &mut String) -> RuntimeResul
         other => Err(RuntimeError::NativeTypeError {
             native,
             expected: "char, string, or list of chars",
-            got: type_name(other),
+            got: type_name(other).into(),
         }),
     }
 }
@@ -156,7 +156,7 @@ fn push_char_item(native: &'static str, v: &Value, out: &mut String) -> RuntimeR
         other => Err(RuntimeError::NativeTypeError {
             native,
             expected: "char or string",
-            got: type_name(other),
+            got: type_name(other).into(),
         }),
     }
 }
@@ -190,7 +190,7 @@ fn as_seq(native: &'static str, v: &Value) -> RuntimeResult<Vec<Value>> {
         other => Err(RuntimeError::NativeTypeError {
             native,
             expected: "list",
-            got: type_name(other),
+            got: type_name(other).into(),
         }),
     }
 }

@@ -15,7 +15,8 @@ keyword = @{
 // ----- Literals & identifiers -----
 // `!"."` lookahead on the fractional dot keeps `0..` from being read as `0.`
 // followed by `.` — the range syntax `[a..b]` needs the bare `..` to survive.
-number   = @{ ASCII_DIGIT+ ~ ("." ~ !"." ~ ASCII_DIGIT*)? }
+int   = @{ ASCII_DIGIT+ }
+float   = @{ ASCII_DIGIT+ ~ "." ~ !"." ~ ASCII_DIGIT* }
 string   = @{ "\"" ~ ("\\" ~ ANY | !"\"" ~ ANY)* ~ "\"" }
 // Single-quoted UTF-8 character: one codepoint or one escape (`\n`, `\\`, ...).
 char     = @{ "'" ~ ("\\" ~ ANY | !"'" ~ ANY) ~ "'" }
@@ -129,7 +130,7 @@ pattern_object       = { "{" ~ coll_sep? ~ (pattern_object_entry ~ (coll_sep ~ p
 pattern_set        = { "{" ~ coll_sep? ~ pattern ~ (coll_sep ~ pattern)* ~ coll_sep? ~ "}" }
 
 // `wildcard` and `bool` precede `ident` so they aren't shadowed. `op_paren`
-// precedes `pattern_unit` so `(++)` binds the operator name rather than
+// precedes `pattern_unit` so `(::)` binds the operator name rather than
 // being attempted as the unit pattern.
 pattern_atom = _{
       pattern_list
@@ -137,7 +138,8 @@ pattern_atom = _{
     | pattern_unit
     | pattern_object
     | pattern_set
-    | number
+    | float
+    | int
     | string
     | char
     | bool
@@ -249,7 +251,8 @@ primary = _{
     | match_expr
     | if_expr
     | import_expr
-    | number
+    | float
+    | int
     | string
     | char
     | bool

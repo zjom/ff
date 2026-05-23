@@ -1,8 +1,7 @@
 use im::{HashMap, HashSet, Vector};
-use rug::Rational;
 use std::sync::Arc;
 
-use crate::interpreter::{RuntimeError, RuntimeResult, Value, ctx_of, rat_mod, rat_pow, type_name};
+use crate::interpreter::{RuntimeError, RuntimeResult, Value, ctx_of, type_name};
 use crate::{members, native};
 
 members! {
@@ -67,34 +66,95 @@ members! {
     // (which already handles `string :: string`); `+` is reserved for numbers
     // so the operator stays type-clean.
     "+" => native!(2, |_env, args| {
-        let (a, b) = num_pair("+", &args[0], &args[1])?;
-        Ok(Value::Number(Arc::new(Rational::from(a.as_ref() + b.as_ref()))))
+        match (&args[0], &args[1]) {
+            (Value::Int(a), Value::Int(b)) => Ok(Value::Int(a+b)),
+            (Value::Float(a), Value::Float(b)) => Ok(Value::Float(a+b)),
+            _ => Err(RuntimeError::NativeTypeError {
+                native: "+",
+                expected: "float*float or int*int",
+                got: format!("{}, {}", type_name(&args[0]), type_name(&args[1])),
+            })
+        }
     }),
     "-" => native!(2, |_env, args| {
-        let (a, b) = num_pair("-", &args[0], &args[1])?;
-        Ok(Value::Number(Arc::new(Rational::from(a.as_ref() - b.as_ref()))))
+        match (&args[0], &args[1]) {
+            (Value::Int(a), Value::Int(b)) => Ok(Value::Int(a-b)),
+            (Value::Float(a), Value::Float(b)) => Ok(Value::Float(a-b)),
+            _ => Err(RuntimeError::NativeTypeError {
+                native: "-",
+                expected: "float,float or int,int",
+                got: format!("{}, {}", type_name(&args[0]), type_name(&args[1])),
+            })
+        }
     }),
     "*" => native!(2, |_env, args| {
-        let (a, b) = num_pair("*", &args[0], &args[1])?;
-        Ok(Value::Number(Arc::new(Rational::from(a.as_ref() * b.as_ref()))))
+        match (&args[0], &args[1]) {
+            (Value::Int(a), Value::Int(b)) => Ok(Value::Int(a*b)),
+            (Value::Float(a), Value::Float(b)) => Ok(Value::Float(a*b)),
+            _ => Err(RuntimeError::NativeTypeError {
+                native: "*",
+                expected: "float,float or int,int",
+                got: format!("{}, {}", type_name(&args[0]), type_name(&args[1])),
+            })
+        }
     }),
     "/" => native!(2, |_env, args| {
-        let (a, b) = num_pair("/", &args[0], &args[1])?;
-        if b.cmp0() == std::cmp::Ordering::Equal {
-            return Err(RuntimeError::DivisionByZero);
+        match (&args[0], &args[1]) {
+            (Value::Int(a), Value::Int(b)) => {
+                 if b!=&0 {
+                    Ok(Value::Int(a/b))
+                } else {
+                    Err(RuntimeError::DivisionByZero)
+                }
+            },
+            (Value::Float(a), Value::Float(b)) => {
+                 if b!=&0f64  {
+                    Ok(Value::Float(a/b))
+                } else {
+                    Err(RuntimeError::DivisionByZero)
+                }
+            },
+            _ => Err(RuntimeError::NativeTypeError {
+                native: "/",
+                expected: "float,float or int,int",
+                got: format!("{}, {}", type_name(&args[0]), type_name(&args[1])),
+            })
         }
-        Ok(Value::Number(Arc::new(Rational::from(a.as_ref() / b.as_ref()))))
     }),
     "%" => native!(2, |_env, args| {
-        let (a, b) = num_pair("%", &args[0], &args[1])?;
-        if b.cmp0() == std::cmp::Ordering::Equal {
-            return Err(RuntimeError::ModuloByZero);
+        match (&args[0], &args[1]) {
+            (Value::Int(a), Value::Int(b)) => {
+                 if b!=&0 {
+                    Ok(Value::Int(a%b))
+                } else {
+                    Err(RuntimeError::ModuloByZero)
+                }
+            },
+            (Value::Float(a), Value::Float(b)) => {
+                 if b!=&0f64  {
+                    Ok(Value::Float(a/b))
+                } else {
+                    Err(RuntimeError::ModuloByZero)
+                }
+            },
+            _ => Err(RuntimeError::NativeTypeError {
+                native: "%",
+                expected: "float,float or int,int",
+                got: format!("{}, {}", type_name(&args[0]), type_name(&args[1])),
+            })
         }
-        Ok(Value::Number(Arc::new(rat_mod(a, b))))
     }),
     "**" => native!(2, |_env, args| {
-        let (a, b) = num_pair("**", &args[0], &args[1])?;
-        Ok(Value::Number(Arc::new(rat_pow(a, b)?)))
+        match (&args[0], &args[1]) {
+            (Value::Int(a), Value::Int(b)) => Ok(Value::Int(a.pow(*b as u32))),
+            (Value::Float(a), Value::Float(b)) => Ok(Value::Float(a.powf(*b))),
+            (Value::Float(a), Value::Int(b)) => Ok(Value::Float(a.powi(*b as i32))),
+            _ => Err(RuntimeError::NativeTypeError {
+                native: "**",
+                expected: "float,float or int,int",
+                got: format!("{}, {}", type_name(&args[0]), type_name(&args[1])),
+            })
+        }
     }),
 
     // ---- equality / comparison --------------------------------------------
@@ -138,7 +198,8 @@ members! {
     default => native!(1, |_env, args| {
         Ok(match &args[0] {
             Value::Unit => Value::Unit,
-            Value::Number(_) => Value::Number(Rational::new().into()),
+            Value::Int(_) => Value::Int(0),
+            Value::Float(_) => Value::Float(0f64),
             Value::String(_) => Value::String("".into()),
             Value::Char(_) => Value::Char('\0'),
             Value::Bool(_) => Value::Bool(false),
@@ -146,8 +207,8 @@ members! {
             Value::Object(_) => Value::Object(HashMap::new()),
             Value::Set(_) => Value::Set(HashSet::new()),
             Value::Range { .. } => Value::Range {
-                start: Rational::new().into(),
-                end: Some(Rational::new().into()),
+                start: 0,
+                end: Some(0),
                 inclusive: false,
             },
             // A lazy cons cell behaves like a list view; the natural empty is
@@ -167,28 +228,6 @@ members! {
     }),
 }
 
-fn num_pair<'a>(
-    native: &'static str,
-    a: &'a Value,
-    b: &'a Value,
-) -> crate::interpreter::RuntimeResult<(&'a Arc<Rational>, &'a Arc<Rational>)> {
-    let Value::Number(av) = a else {
-        return Err(RuntimeError::NativeTypeError {
-            native,
-            expected: "number",
-            got: type_name(a),
-        });
-    };
-    let Value::Number(bv) = b else {
-        return Err(RuntimeError::NativeTypeError {
-            native,
-            expected: "number",
-            got: type_name(b),
-        });
-    };
-    Ok((av, bv))
-}
-
 fn str_pair<'a>(
     native: &'static str,
     a: &'a Value,
@@ -202,7 +241,7 @@ fn str<'a>(native: &'static str, x: &'a Value) -> RuntimeResult<&'a Arc<str>> {
         return Err(RuntimeError::NativeTypeError {
             native,
             expected: "string",
-            got: type_name(x),
+            got: type_name(x).into(),
         });
     };
 
@@ -218,13 +257,14 @@ fn ord_cmp(
     pick: impl Fn(std::cmp::Ordering) -> bool,
 ) -> crate::interpreter::RuntimeResult<Value> {
     let ordering = match (a, b) {
-        (Value::Number(x), Value::Number(y)) => x.cmp(y),
+        (Value::Float(x), Value::Float(y)) => x.total_cmp(y),
+        (Value::Int(x), Value::Int(y)) => x.cmp(y),
         (Value::String(x), Value::String(y)) => x.cmp(y),
         _ => {
             return Err(RuntimeError::NativeTypeError {
                 native,
                 expected: "two numbers or two strings",
-                got: type_name(a),
+                got: type_name(a).into(),
             });
         }
     };

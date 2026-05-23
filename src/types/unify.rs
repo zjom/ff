@@ -143,7 +143,7 @@ impl Table {
                 self.ty.union_value(v, TyVarValue::Known(other));
                 Ok(())
             }
-            (Type::Number, Type::Number)
+            (Type::Int, Type::Int)
             | (Type::String, Type::String)
             | (Type::Char, Type::Char)
             | (Type::Bool, Type::Bool)
@@ -204,7 +204,8 @@ impl Table {
                 if ext_for_a.is_empty() && ext_for_b.is_empty() {
                     Ok(())
                 } else {
-                    let extra: Vec<String> = ext_for_a.keys().chain(ext_for_b.keys()).cloned().collect();
+                    let extra: Vec<String> =
+                        ext_for_a.keys().chain(ext_for_b.keys()).cloned().collect();
                     Err(TypeError::RowMismatch(format!(
                         "closed rows differ in fields: {}",
                         extra.join(", ")
@@ -215,11 +216,7 @@ impl Table {
                 if !ext_for_b.is_empty() {
                     return Err(TypeError::RowMismatch(format!(
                         "fields {} not present in closed row",
-                        ext_for_b
-                            .keys()
-                            .cloned()
-                            .collect::<Vec<_>>()
-                            .join(", ")
+                        ext_for_b.keys().cloned().collect::<Vec<_>>().join(", ")
                     )));
                 }
                 let solved = Row {
@@ -239,11 +236,7 @@ impl Table {
                 if !ext_for_a.is_empty() {
                     return Err(TypeError::RowMismatch(format!(
                         "fields {} not present in closed row",
-                        ext_for_a
-                            .keys()
-                            .cloned()
-                            .collect::<Vec<_>>()
-                            .join(", ")
+                        ext_for_a.keys().cloned().collect::<Vec<_>>().join(", ")
                     )));
                 }
                 let solved = Row {
@@ -392,14 +385,14 @@ mod tests {
     #[test]
     fn primitives_equal() {
         let mut tbl = t();
-        assert!(tbl.unify(&Type::Number, &Type::Number).is_ok());
+        assert!(tbl.unify(&Type::Int, &Type::Int).is_ok());
         assert!(tbl.unify(&Type::Bool, &Type::Bool).is_ok());
     }
 
     #[test]
     fn primitive_mismatch_errors() {
         let mut tbl = t();
-        let err = tbl.unify(&Type::Number, &Type::String);
+        let err = tbl.unify(&Type::Int, &Type::String);
         assert!(err.is_err(), "expected Mismatch error");
     }
 
@@ -407,8 +400,8 @@ mod tests {
     fn var_binds_to_concrete() {
         let mut tbl = t();
         let v = tbl.fresh_ty_type();
-        tbl.unify(&v, &Type::Number).unwrap();
-        assert_eq!(tbl.zonk(&v), Type::Number);
+        tbl.unify(&v, &Type::Int).unwrap();
+        assert_eq!(tbl.zonk(&v), Type::Int);
     }
 
     #[test]
@@ -427,9 +420,9 @@ mod tests {
         let mut tbl = t();
         let a = tbl.fresh_ty_type();
         let f1 = Type::Function(Box::new(a.clone()), Box::new(Type::Bool));
-        let f2 = Type::Function(Box::new(Type::Number), Box::new(Type::Bool));
+        let f2 = Type::Function(Box::new(Type::Int), Box::new(Type::Bool));
         tbl.unify(&f1, &f2).unwrap();
-        assert_eq!(tbl.zonk(&a), Type::Number);
+        assert_eq!(tbl.zonk(&a), Type::Int);
     }
 
     #[test]
@@ -456,11 +449,11 @@ mod tests {
     fn rows_commutative() {
         let mut tbl = t();
         let mut r1 = Row::empty_closed();
-        r1.fields.insert("a".into(), Type::Number);
+        r1.fields.insert("a".into(), Type::Int);
         r1.fields.insert("b".into(), Type::String);
         let mut r2 = Row::empty_closed();
         r2.fields.insert("b".into(), Type::String);
-        r2.fields.insert("a".into(), Type::Number);
+        r2.fields.insert("a".into(), Type::Int);
         tbl.unify(&Type::Object(r1), &Type::Object(r2)).unwrap();
     }
 
@@ -468,9 +461,9 @@ mod tests {
     fn closed_row_rejects_extra_field() {
         let mut tbl = t();
         let mut r1 = Row::empty_closed();
-        r1.fields.insert("a".into(), Type::Number);
+        r1.fields.insert("a".into(), Type::Int);
         let mut r2 = Row::empty_closed();
-        r2.fields.insert("a".into(), Type::Number);
+        r2.fields.insert("a".into(), Type::Int);
         r2.fields.insert("b".into(), Type::String);
         let result = tbl.unify(&Type::Object(r1), &Type::Object(r2));
         assert!(result.is_err());
@@ -480,11 +473,11 @@ mod tests {
     fn open_row_absorbs_extra_field() {
         let mut tbl = t();
         let mut r1 = Row::empty_closed();
-        r1.fields.insert("a".into(), Type::Number);
+        r1.fields.insert("a".into(), Type::Int);
         r1.fields.insert("b".into(), Type::String);
         let rv = tbl.fresh_row();
         let mut r2 = Row::empty_open(rv);
-        r2.fields.insert("a".into(), Type::Number);
+        r2.fields.insert("a".into(), Type::Int);
         tbl.unify(&Type::Object(r1), &Type::Object(r2)).unwrap();
         // r2's row var must have absorbed `b: String`.
         let resolved = tbl.zonk_row(&Row::empty_open(rv));
@@ -496,7 +489,7 @@ mod tests {
         let mut tbl = t();
         let va = tbl.fresh_row();
         let mut r1 = Row::empty_open(va);
-        r1.fields.insert("a".into(), Type::Number);
+        r1.fields.insert("a".into(), Type::Int);
         let r1_clone = r1.clone();
         let vb = tbl.fresh_row();
         let mut r2 = Row::empty_open(vb);
@@ -506,10 +499,10 @@ mod tests {
         // After unification, the original rows resolved through their tails
         // must each contain both fields.
         let z1 = tbl.zonk_row(&r1_clone);
-        assert_eq!(z1.fields.get("a"), Some(&Type::Number));
+        assert_eq!(z1.fields.get("a"), Some(&Type::Int));
         assert_eq!(z1.fields.get("b"), Some(&Type::String));
         let z2 = tbl.zonk_row(&r2_clone);
-        assert_eq!(z2.fields.get("a"), Some(&Type::Number));
+        assert_eq!(z2.fields.get("a"), Some(&Type::Int));
         assert_eq!(z2.fields.get("b"), Some(&Type::String));
     }
 
@@ -529,7 +522,7 @@ mod tests {
     fn row_field_type_mismatch() {
         let mut tbl = t();
         let mut r1 = Row::empty_closed();
-        r1.fields.insert("a".into(), Type::Number);
+        r1.fields.insert("a".into(), Type::Int);
         let mut r2 = Row::empty_closed();
         r2.fields.insert("a".into(), Type::String);
         let result = tbl.unify(&Type::Object(r1), &Type::Object(r2));

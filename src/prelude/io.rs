@@ -45,7 +45,7 @@ impl Stdin {
                         Self::bytes_stream(bytes)
                     }))));
                     Ok(Value::Cons {
-                        head: Arc::new(ok_tuple(Value::Number(Arc::new(p.into())))),
+                        head: Arc::new(ok_tuple(Value::Int(p.into()))),
                         tail,
                     })
                 }

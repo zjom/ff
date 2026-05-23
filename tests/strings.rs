@@ -38,10 +38,7 @@ fn format_positional_index() {
 fn format_positional_does_not_advance_sequential() {
     // Mirrors Rust: explicit `{0}` doesn't consume the implicit counter,
     // so the following `{}` is still the first sequential arg.
-    assert_eq!(
-        with_string(r#"String.format("{0} {}", ["a"])"#),
-        r#""a a""#
-    );
+    assert_eq!(with_string(r#"String.format("{0} {}", ["a"])"#), r#""a a""#);
 }
 
 #[test]
@@ -95,7 +92,7 @@ fn format_atom_renders_with_colon() {
 fn format_number_and_list() {
     assert_eq!(
         with_string(r#"String.format("n={}, xs={}", [1/3, [1, 2, 3]])"#),
-        r#""n=1/3, xs=[1, 2, 3]""#
+        r#""n=0, xs=[1, 2, 3]""#
     );
 }
 

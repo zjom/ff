@@ -62,7 +62,7 @@ fn expect_pid(native: &'static str, v: &Value) -> Result<Pid, RuntimeError> {
         Err(RuntimeError::NativeTypeError {
             native,
             expected: "pid",
-            got: type_name(v),
+            got: type_name(v).into(),
         })
     }
 }

@@ -1,5 +1,4 @@
 use im::{HashMap, HashSet, Vector};
-use rug::Rational;
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
 use std::sync::{Arc, Mutex};
@@ -7,7 +6,6 @@ use std::sync::{Arc, Mutex};
 use crate::ast::{Expr, Pattern};
 
 use super::error::RuntimeResult;
-use super::number::format_rational;
 use super::scope::Env;
 
 pub enum LazyState {
@@ -37,7 +35,8 @@ impl std::fmt::Debug for LazyState {
 #[derive(Debug, Clone)]
 pub enum Value {
     Unit,
-    Number(Arc<Rational>),
+    Float(f64),
+    Int(i64),
     String(Arc<str>),
     // Single UTF-8 codepoint. A string conceptually behaves as a list of these:
     // cons-peeling a string yields a Char head, and `String.chars` returns
@@ -52,8 +51,8 @@ pub enum Value {
     // Lazy integer-step range. `end == None` is infinite (`[start..]`);
     // `inclusive` distinguishes `[a..b]` from `[a..=b]`. Step is always +1.
     Range {
-        start: Arc<Rational>,
-        end: Option<Arc<Rational>>,
+        start: i64,
+        end: Option<i64>,
         inclusive: bool,
     },
     // Lazy cons cell. Built by the `a :: b` binary expression: `head` is
@@ -95,7 +94,8 @@ impl std::fmt::Debug for NativeFn {
 pub fn type_name(v: &Value) -> &'static str {
     match v {
         Value::Unit => "unit",
-        Value::Number(_) => "number",
+        Value::Int(_) => "int",
+        Value::Float(_) => "float",
         Value::String(_) => "string",
         Value::Char(_) => "char",
         Value::Bool(_) => "bool",
@@ -125,7 +125,8 @@ fn value_eq(a: &Value, b: &Value) -> bool {
     }
     match (a, b) {
         (Value::Unit, Value::Unit) => true,
-        (Value::Number(x), Value::Number(y)) => x == y,
+        (Value::Int(x), Value::Int(y)) => x == y,
+        (Value::Float(x), Value::Float(y)) => x == y,
         (Value::String(x), Value::String(y)) => x == y,
         (Value::Char(x), Value::Char(y)) => x == y,
         (Value::Bool(x), Value::Bool(y)) => x == y,
@@ -173,7 +174,8 @@ impl Hash for Value {
         std::mem::discriminant(self).hash(state);
         match self {
             Value::Unit => {}
-            Value::Number(n) => n.to_string().hash(state),
+            Value::Float(n) => n.to_string().hash(state),
+            Value::Int(n) => n.hash(state),
             Value::String(s) => s.hash(state),
             Value::Char(c) => c.hash(state),
             Value::Bool(b) => b.hash(state),
@@ -253,8 +255,7 @@ fn flatten_cons(v: &Value) -> Option<Vec<Value>> {
             end,
             inclusive,
         } => {
-            let e = end.as_deref()?;
-            return Some(range_elems(start, e, *inclusive));
+            return Some(range_elems(*start, *end, *inclusive));
         }
         _ => return None,
     };
@@ -287,7 +288,7 @@ fn flatten_cons(v: &Value) -> Option<Vec<Value>> {
                 inclusive,
             } => {
                 let end = end?; // refuse to flatten infinite tails
-                items.extend(range_elems(&start, &end, inclusive));
+                items.extend(range_elems(start, Some(end), inclusive));
                 return Some(items);
             }
             // A Char terminator finalizes a char-list spine, just like a String
@@ -311,11 +312,11 @@ fn pair(k: &Value, v: &Value) -> Value {
     Value::List(im::vector![k.clone(), v.clone()])
 }
 
-fn range_elems(start: &Rational, end: &Rational, inclusive: bool) -> Vec<Value> {
+fn range_elems(start: i64, end: Option<i64>, inclusive: bool) -> Vec<Value> {
     let mut out = Vec::new();
-    let mut cur: Rational = start.clone();
-    while super::number::range_has_elem(&cur, Some(end), inclusive) {
-        out.push(Value::Number(Arc::new(cur.clone())));
+    let mut cur = start;
+    while super::number::range_has_elem(cur, end, inclusive) {
+        out.push(Value::Int(cur));
         cur += 1;
     }
     out
@@ -325,7 +326,8 @@ impl std::fmt::Display for Value {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Value::Unit => write!(f, "()"),
-            Value::Number(n) => write!(f, "{}", format_rational(n)),
+            Value::Int(n) => write!(f, "{}", n),
+            Value::Float(n) => write!(f, "{}", n),
             Value::String(s) => write!(f, "{:?}", s),
             // Mirror the input syntax: `'c'`, with the same escape sequences
             // the parser recognizes.
@@ -382,12 +384,12 @@ impl std::fmt::Display for Value {
                 end,
                 inclusive,
             } => {
-                write!(f, "[{}..", format_rational(start))?;
+                write!(f, "[{}..", start)?;
                 if *inclusive {
                     write!(f, "=")?;
                 }
                 if let Some(e) = end {
-                    write!(f, "{}", format_rational(e))?;
+                    write!(f, "{}", e)?;
                 }
                 write!(f, "]")
             }
@@ -410,7 +412,8 @@ pub fn format_pattern(p: &Pattern) -> String {
         Pattern::Wildcard => "_".to_string(),
         Pattern::Unit => "()".to_string(),
         Pattern::Ident(name) => name.clone(),
-        Pattern::Number(n) => format_rational(n),
+        Pattern::Int(n) => n.to_string(),
+        Pattern::Float(n) => n.to_string(),
         Pattern::String(s) => format!("{:?}", s),
         Pattern::Char(c) => Value::Char(*c).to_string(),
         Pattern::Bool(b) => b.to_string(),
@@ -427,10 +430,7 @@ pub fn format_pattern(p: &Pattern) -> String {
             format!("[{}]", parts.join(", "))
         }
         Pattern::Object(entries) => {
-            let parts: Vec<String> = entries
-                .iter()
-                .map(|(_, v)| format_pattern(v))
-                .collect();
+            let parts: Vec<String> = entries.iter().map(|(_, v)| format_pattern(v)).collect();
             format!("{{{}}}", parts.join(", "))
         }
         Pattern::Set(items) => {
@@ -581,15 +581,15 @@ fn fmt_cons_listish(
                 if wrote_any {
                     write!(f, ", ")?;
                 }
-                write!(f, "{}..", format_rational(start))?;
+                write!(f, "{}..", start)?;
             }
             Some(e) => {
-                let mut cur: Rational = (**start).clone();
-                while super::number::range_has_elem(&cur, Some(e), *inclusive) {
+                let mut cur = *start;
+                while super::number::range_has_elem(cur, Some(*e), *inclusive) {
                     if wrote_any {
                         write!(f, ", ")?;
                     }
-                    write!(f, "{}", format_rational(&cur))?;
+                    write!(f, "{}", cur)?;
                     wrote_any = true;
                     cur += 1;
                 }

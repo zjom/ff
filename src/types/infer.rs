@@ -151,7 +151,8 @@ impl Inferer {
     fn infer_expr(&mut self, e: &Expr) -> Result<Type, TypeError> {
         match e {
             Expr::Unit => Ok(Type::Unit),
-            Expr::Number(_) => Ok(Type::Number),
+            Expr::Float(_) => Ok(Type::Float),
+            Expr::Int(_) => Ok(Type::Int),
             Expr::String(_) => Ok(Type::String),
             Expr::Char(_) => Ok(Type::Char),
             Expr::Bool(_) => Ok(Type::Bool),
@@ -189,10 +190,10 @@ impl Inferer {
             }
             Expr::Range { start, end, .. } => {
                 let s = self.infer_expr(start)?;
-                self.table.unify(&s, &Type::Number)?;
+                self.table.unify(&s, &Type::Int)?;
                 if let Some(e) = end {
                     let et = self.infer_expr(e)?;
-                    self.table.unify(&et, &Type::Number)?;
+                    self.table.unify(&et, &Type::Int)?;
                 }
                 Ok(Type::Range)
             }
@@ -243,8 +244,8 @@ impl Inferer {
                 let ot = self.infer_expr(operand)?;
                 match op {
                     UnaryOp::Neg => {
-                        self.table.unify(&ot, &Type::Number)?;
-                        Ok(Type::Number)
+                        self.table.unify(&ot, &Type::Int)?;
+                        Ok(Type::Int)
                     }
                     UnaryOp::Not => {
                         self.table.unify(&ot, &Type::Bool)?;
@@ -375,7 +376,8 @@ impl Inferer {
                 self.bind(name.clone(), Scheme::mono(v.clone()));
                 Ok(v)
             }
-            Pattern::Number(_) => Ok(Type::Number),
+            Pattern::Int(_) => Ok(Type::Int),
+            Pattern::Float(_) => Ok(Type::Float),
             Pattern::String(_) => Ok(Type::String),
             Pattern::Char(_) => Ok(Type::Char),
             Pattern::Bool(_) => Ok(Type::Bool),

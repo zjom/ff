@@ -10,7 +10,7 @@ members! {
             return Err(RuntimeError::NativeTypeError {
                 native: "Json.parse",
                 expected: "string",
-                got: type_name(&args[0]),
+                got: type_name(&args[0]).into(),
             });
         };
         match serde_json::from_str::<serde_json::Value>(s) {

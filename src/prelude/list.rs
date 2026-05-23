@@ -1,6 +1,4 @@
 use im::{Vector, vector};
-use rug::Rational;
-use std::sync::Arc;
 
 use crate::interpreter::{RuntimeError, RuntimeResult, Value, force_tail, type_name};
 use crate::{members, native};
@@ -32,21 +30,18 @@ members! {
         Ok(xs.into_iter().next_back().unwrap_or(Value::Unit))
     }),
     nth => native!(2, move |_env, args| {
-        let Value::Number(n) = &args[0] else {
+        let Value::Int(n) = &args[0] else {
             return Err(RuntimeError::NativeTypeError {
                 native: "List.nth",
                 expected: "number",
-                got: type_name(&args[0]),
+                got: type_name(&args[0]).into(),
             });
         };
-        let Some(i) = n.numer().to_i64() else {
-            return Ok(Value::Unit);
-        };
         let xs = as_vec("List.nth", &args[1])?;
-        if i < 0 {
+        if n < &0 {
             return Ok(Value::Unit);
         }
-        Ok(xs.into_iter().nth(i as usize).unwrap_or(Value::Unit))
+        Ok(xs.into_iter().nth(*n as usize).unwrap_or(Value::Unit))
     }),
     is_empty => native!(1, move |_env, args| {
         let xs = as_vec("List.is_empty", &args[0])?;
@@ -96,28 +91,28 @@ members! {
         Ok(Value::List(pairs))
     }),
     drop => native!(2, move |_env, args| {
-        let Value::Number(n) = &args[0] else {
+        let Value::Int(n) = &args[0] else {
             return Err(RuntimeError::NativeTypeError {
                 native: "List.drop",
                 expected: "number",
-                got: type_name(&args[0]),
+                got: type_name(&args[0]).into(),
             });
         };
-        let n = n.numer().to_i64().unwrap_or(0).max(0) as usize;
+        let n = n.max(&0);
         let xs = as_vec("List.drop", &args[1])?;
-        Ok(list_value(xs.into_iter().skip(n).collect()))
+        Ok(list_value(xs.into_iter().skip(*n as usize).collect()))
     }),
     take => native!(2, move |_env, args| {
-        let Value::Number(n) = &args[0] else {
+        let Value::Int(n) = &args[0] else {
             return Err(RuntimeError::NativeTypeError {
                 native: "List.take",
                 expected: "number",
-                got: type_name(&args[0]),
+                got: type_name(&args[0]).into(),
             });
         };
-        let n = n.numer().to_i64().unwrap_or(0).max(0) as usize;
+        let n = n.max(&0);
         let xs = as_vec("List.take", &args[1])?;
-        Ok(list_value(xs.into_iter().take(n).collect()))
+        Ok(list_value(xs.into_iter().take(*n as usize).collect()))
     }),
 }
 
@@ -158,13 +153,13 @@ fn as_vec(native: &'static str, v: &Value) -> RuntimeResult<Vec<Value>> {
         other => Err(RuntimeError::NativeTypeError {
             native,
             expected: "list",
-            got: type_name(other),
+            got: type_name(other).into(),
         }),
     }
 }
 
 fn num(n: usize) -> Value {
-    Value::Number(Arc::new(Rational::from(n)))
+    Value::Int(n as i64)
 }
 
 fn list_value(items: Vec<Value>) -> Value {

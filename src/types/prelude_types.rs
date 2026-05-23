@@ -53,7 +53,7 @@ pub fn base_schemes() -> Vec<(String, Scheme)> {
     for op in ["+", "-", "*", "/", "%", "**"] {
         v.push((
             op.to_string(),
-            Scheme::mono(arrow(Type::Number, arrow(Type::Number, Type::Number))),
+            Scheme::mono(arrow(Type::Int, arrow(Type::Int, Type::Int))),
         ));
     }
 
@@ -62,7 +62,7 @@ pub fn base_schemes() -> Vec<(String, Scheme)> {
     for op in ["<", "<=", ">", ">="] {
         v.push((
             op.to_string(),
-            Scheme::mono(arrow(Type::Number, arrow(Type::Number, Type::Bool))),
+            Scheme::mono(arrow(Type::Int, arrow(Type::Int, Type::Bool))),
         ));
     }
 
@@ -186,7 +186,7 @@ pub fn base_schemes() -> Vec<(String, Scheme)> {
         "take".to_string(),
         forall1(|a| {
             arrow(
-                Type::Number,
+                Type::Int,
                 arrow(Type::List(Box::new(a.clone())), Type::List(Box::new(a))),
             )
         }),

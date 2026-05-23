@@ -187,3 +187,396 @@ fn unary_not_requires_bool() {
     let err = infer_err("!1");
     assert!(err.contains("mismatch") || err.contains("Number") || err.contains("Bool"));
 }
+
+// ---- PR 3: match + patterns ------------------------------------------------
+
+#[test]
+fn match_with_literal_arms() {
+    assert_eq!(
+        infer(
+            "x = 1
+             match x
+               1 -> \"one\",
+               2 -> \"two\",
+               _ -> \"other\""
+        ),
+        "String"
+    );
+}
+
+#[test]
+fn match_arm_body_mismatch_errors() {
+    let err = infer_err(
+        "x = 1
+         match x
+           1 -> \"one\",
+           _ -> 0",
+    );
+    assert!(
+        err.contains("mismatch") || err.contains("Number") || err.contains("String"),
+        "got: {}",
+        err
+    );
+}
+
+#[test]
+fn match_scrutinee_pattern_mismatch_errors() {
+    // Scrutinee is Number; pattern says String.
+    let err = infer_err(
+        "x = 1
+         match x
+           \"a\" -> 1,
+           _ -> 2",
+    );
+    assert!(err.contains("mismatch"), "got: {}", err);
+}
+
+#[test]
+fn destructuring_list_assignment() {
+    // [a, b] = [1, 2] binds a, b: Number
+    assert_eq!(
+        infer(
+            "[a, b] = [1, 2]
+             a + b"
+        ),
+        "Number"
+    );
+}
+
+#[test]
+fn destructuring_list_type_mismatch() {
+    let err = infer_err(
+        "[a, b] = [1, 2]
+         a + \"x\"",
+    );
+    assert!(err.contains("mismatch") || err.contains("Number") || err.contains("String"));
+}
+
+#[test]
+fn cons_pattern_in_match() {
+    // Match a list with `head :: tail` binds head:α and tail:List α.
+    assert_eq!(
+        infer(
+            "xs = [1, 2, 3]
+             match xs
+               h :: _ -> h,
+               _ -> 0"
+        ),
+        "Number"
+    );
+}
+
+#[test]
+fn rest_pattern_binds_list_tail() {
+    assert_eq!(
+        infer(
+            "[a, ..rest] = [1, 2, 3]
+             rest"
+        ),
+        "List Number"
+    );
+}
+
+#[test]
+fn atom_patterns_in_match() {
+    // Bare atom in a match arm — the scrutinee becomes a Variant row that
+    // includes :ok and :err. The result type is Number.
+    assert_eq!(
+        infer(
+            "x = :ok
+             match x
+               :ok -> 1,
+               :err -> 2"
+        ),
+        "Number"
+    );
+}
+
+#[test]
+fn match_with_guard() {
+    // Guard must be Bool; body type carries through.
+    assert_eq!(
+        infer(
+            "x = 5
+             match x
+               n if n > 0 -> \"positive\",
+               _ -> \"non-positive\""
+        ),
+        "String"
+    );
+}
+
+#[test]
+fn match_guard_non_bool_errors() {
+    let err = infer_err(
+        "x = 1
+         match x
+           n if n + 1 -> \"x\",
+           _ -> \"y\"",
+    );
+    assert!(err.contains("mismatch") || err.contains("Bool") || err.contains("Number"));
+}
+
+#[test]
+fn nested_pattern_destructuring() {
+    // Pattern `[[a, b], c]` matches a List (List Number) and binds parts.
+    assert_eq!(
+        infer(
+            "[[a, b], c] = [[1, 2], [3, 4]]
+             a + b + c.0"
+        ),
+        "Number"
+    );
+}
+
+#[test]
+fn function_with_destructuring_param() {
+    // (x :: rest) => x  — input must be a List, output is element type.
+    assert_eq!(infer("(x :: _) => x"), "List t0 -> t0");
+}
+
+#[test]
+fn map_polymorphic_via_prelude_stub() {
+    // map's scheme in the prelude is `forall a b. (a -> b) -> List a -> List b`.
+    // Confirm it works at two types.
+    assert_eq!(infer("map(x => x + 1, [1, 2, 3])"), "List Number");
+}
+
+#[test]
+fn map_used_at_two_types() {
+    assert_eq!(
+        infer(
+            "f = x => x
+             a = map(f, [1, 2])
+             b = map(f, [\"a\", \"b\"])
+             a"
+        ),
+        "List Number"
+    );
+}
+
+#[test]
+fn pipe_into_map() {
+    assert_eq!(
+        infer("[1, 2, 3] |> map(x => x + 1)"),
+        "List Number"
+    );
+}
+
+// ---- PR 4: objects + row types ---------------------------------------------
+
+#[test]
+fn object_literal_with_atom_keys() {
+    // `{:name: "x", :age: 1}` infers a closed Object row.
+    let ty = infer("{:name: \"x\", :age: 1}");
+    assert!(ty.contains("name: String"), "got: {}", ty);
+    assert!(ty.contains("age: Number"), "got: {}", ty);
+}
+
+#[test]
+fn object_access_returns_field_type() {
+    assert_eq!(
+        infer(
+            "obj = {:name: \"x\", :age: 1}
+             obj.name"
+        ),
+        "String"
+    );
+    assert_eq!(
+        infer(
+            "obj = {:name: \"x\", :age: 1}
+             obj.age"
+        ),
+        "Number"
+    );
+}
+
+#[test]
+fn object_access_missing_field_errors() {
+    let err = infer_err(
+        "obj = {:name: \"x\"}
+         obj.age",
+    );
+    assert!(
+        err.contains("row") || err.contains("age") || err.contains("missing") || err.contains("mismatch"),
+        "got: {}",
+        err
+    );
+}
+
+#[test]
+fn object_access_field_type_propagates() {
+    // Use the inferred field type in further computation.
+    assert_eq!(
+        infer(
+            "obj = {:n: 5}
+             obj.n + 1"
+        ),
+        "Number"
+    );
+}
+
+#[test]
+fn list_index_access() {
+    assert_eq!(
+        infer(
+            "xs = [10, 20, 30]
+             xs.0"
+        ),
+        "Number"
+    );
+}
+
+#[test]
+fn object_pattern_destructures_atom_keys() {
+    // n: String, a: Number after destructuring.
+    assert_eq!(
+        infer(
+            "{:name: n, :age: a} = {:name: \"x\", :age: 1}
+             a + 1"
+        ),
+        "Number"
+    );
+}
+
+#[test]
+fn object_pattern_destructured_string_type() {
+    assert_eq!(
+        infer(
+            "{:name: n} = {:name: \"x\", :age: 1}
+             n"
+        ),
+        "String"
+    );
+}
+
+#[test]
+fn object_pattern_is_open() {
+    // Pattern lists only `name`; matching against an object with extra
+    // fields is fine because object patterns default to open.
+    assert_eq!(
+        infer(
+            "{:name: n} = {:name: \"x\", :age: 1}
+             n"
+        ),
+        "String"
+    );
+}
+
+#[test]
+fn function_takes_object_param() {
+    // The function's parameter row constrains the caller's argument.
+    assert_eq!(
+        infer(
+            "f = obj => obj.x + 1
+             f({:x: 5})"
+        ),
+        "Number"
+    );
+}
+
+#[test]
+fn function_object_param_field_mismatch() {
+    let err = infer_err(
+        "f = obj => obj.x + 1
+         f({:x: \"hi\"})",
+    );
+    assert!(
+        err.contains("mismatch") || err.contains("Number") || err.contains("String"),
+        "got: {}",
+        err
+    );
+}
+
+// ---- PR 5: stdlib functions via prelude stubs ------------------------------
+// Source-level inference of stdlib.ff doesn't fit strict HM (it uses an
+// identifier pattern as a polymorphic empty-list alias and a polymorphic
+// `::` across List/String). The hand-written schemes in `prelude_types.rs`
+// give users the polymorphic types they expect; these tests pin them down.
+
+#[test]
+fn reduce_over_numbers() {
+    assert_eq!(
+        infer("reduce((a, b) => a + b, 0, [1, 2, 3])"),
+        "Number"
+    );
+}
+
+#[test]
+fn fold_over_numbers() {
+    assert_eq!(
+        infer("fold((a, b) => a + b, 0, [1, 2, 3])"),
+        "Number"
+    );
+}
+
+#[test]
+fn filter_over_numbers() {
+    assert_eq!(
+        infer("filter(x => x > 0, [-1, 0, 1, 2])"),
+        "List Number"
+    );
+}
+
+#[test]
+fn take_returns_list() {
+    assert_eq!(infer("take(2, [1, 2, 3, 4])"), "List Number");
+}
+
+#[test]
+fn rev_returns_same_list_type() {
+    assert_eq!(infer("rev([1, 2, 3])"), "List Number");
+}
+
+#[test]
+fn pipe_chain() {
+    // [1,2,3] |> map(...) |> filter(...) |> reduce(...)
+    assert_eq!(
+        infer(
+            "[1, 2, 3] |> map(x => x * 2) |> filter(x => x > 2) |> reduce((a, b) => a + b, 0)"
+        ),
+        "Number"
+    );
+}
+
+#[test]
+fn compose_then_apply() {
+    assert_eq!(
+        infer(
+            "inc    = x => x + 1
+             double = x => x * 2
+             f = inc @> double
+             f(3)"
+        ),
+        "Number"
+    );
+}
+
+// ---- PR 6: pretty-printer --------------------------------------------------
+
+#[test]
+fn pretty_renames_vars_to_letters() {
+    use f2::types::{check, pretty_type};
+    let prog = f2::parser::parse("x => x").unwrap();
+    let ty = check(&prog).unwrap();
+    assert_eq!(pretty_type(&ty), "a -> a");
+}
+
+#[test]
+fn pretty_function_argument_grouping() {
+    use f2::types::{check, pretty_type};
+    let prog = f2::parser::parse("f = (g, x) => g(x); f").unwrap();
+    let ty = check(&prog).unwrap();
+    // First param is a function — should be parenthesized in the arrow.
+    let s = pretty_type(&ty);
+    assert!(s.contains("("), "expected parens around function arg: {}", s);
+}
+
+#[test]
+fn pretty_object_row() {
+    use f2::types::{check, pretty_type};
+    let prog = f2::parser::parse("{:name: \"x\", :age: 1}").unwrap();
+    let ty = check(&prog).unwrap();
+    let s = pretty_type(&ty);
+    assert!(s.contains("name: String") && s.contains("age: Number"), "got: {}", s);
+}

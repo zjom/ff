@@ -219,20 +219,23 @@ pub fn base_schemes() -> Vec<(String, Scheme)> {
         forall1(|a| Type::List(Box::new(a))),
     ));
 
-    // Imported modules — open object rows, no constraints. A real module
-    // registry (PR 4+) will populate the fields with proper member types.
+    // Imported modules — open object rows so any field access typechecks.
+    // A bound row var on each scheme means each `use` site gets its own
+    // fresh row, accumulating known fields per use. A real module registry
+    // (later PR) will close these into concrete field sets.
+    use crate::types::type_ast::RowVarId;
     for module in [
         "Object", "Actor", "String", "IO", "Json", "Http", "Env", "Fs", "List",
     ] {
+        let rv = RowVarId(0);
         v.push((
             module.to_string(),
             Scheme {
                 ty_vars: vec![],
-                row_vars: vec![],
+                row_vars: vec![rv],
                 body: Type::Object(Row {
                     fields: Default::default(),
-                    tail: RowTail::Closed, // closed for now — access errors
-                                            // until PR 4 wires up Access
+                    tail: RowTail::Var(rv),
                 }),
             },
         ));

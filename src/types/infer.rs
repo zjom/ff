@@ -1,6 +1,6 @@
 use std::collections::HashSet;
 
-use crate::ast::{BinaryOp, Expr, Pattern, Program, Statement, UnaryOp};
+use crate::ast::{AccessKey, BinaryOp, Expr, Pattern, PatternItem, Program, Statement, UnaryOp};
 use crate::types::error::TypeError;
 use crate::types::prelude_types;
 use crate::types::type_ast::{
@@ -34,12 +34,13 @@ impl Inferer {
         inf
     }
 
-    /// Snapshot of env length, so blocks can pop back to it.
-    fn mark(&self) -> usize {
+    /// Snapshot of env length, so blocks (and REPL `:t` queries) can pop
+    /// back to it.
+    pub fn mark(&self) -> usize {
         self.env.len()
     }
 
-    fn restore(&mut self, mark: usize) {
+    pub fn restore(&mut self, mark: usize) {
         self.env.truncate(mark);
     }
 
@@ -103,13 +104,14 @@ impl Inferer {
                 self.infer_expr(value)?;
                 Ok(())
             }
-            // Destructuring assignments: stub for PR 3. We still infer the
-            // RHS so type errors there get caught, but don't bind anything
-            // — variables in the pattern become Undefined if used. Tests
-            // that rely on destructuring will exercise this path in PR 3.
+            // Destructuring assignments: infer the RHS and unify against
+            // the pattern's inferred type so destructured names get the
+            // right types. Object patterns still use the loose stub
+            // (PR 4 wires row inference).
             other => {
-                self.infer_expr(value)?;
-                self.bind_destructuring_pattern_loose(other);
+                let rhs_ty = self.infer_expr(value)?;
+                let pat_ty = self.bind_pattern(other)?;
+                self.table.unify(&pat_ty, &rhs_ty)?;
                 Ok(())
             }
         }
@@ -302,38 +304,78 @@ impl Inferer {
                 let rv = self.table.fresh_row();
                 Ok(Type::Object(Row::empty_open(rv)))
             }
-            // Unimplemented constructs return a fresh type var so the
-            // checker stays out of the way. Later PRs replace these with
-            // real inference. The fresh var unifies freely, so well-typed
-            // programs using them still pass; the trade-off is that ill-
-            // typed uses of these constructs aren't caught yet.
             Expr::Match { scrutinee, arms } => {
-                let _ = self.infer_expr(scrutinee)?;
+                let scrutinee_ty = self.infer_expr(scrutinee)?;
+                // The result type is unified across all arm bodies.
+                let result_ty = self.table.fresh_ty_type();
                 for arm in arms {
+                    let mark = self.mark();
+                    let pat_ty = self.bind_pattern(&arm.pattern)?;
+                    self.table.unify(&pat_ty, &scrutinee_ty)?;
                     if let Some(g) = &arm.guard {
-                        let _ = self.infer_expr(g);
+                        let g_ty = self.infer_expr(g)?;
+                        self.table.unify(&g_ty, &Type::Bool)?;
                     }
-                    let _ = self.infer_expr(&arm.body);
+                    let body_ty = self.infer_expr(&arm.body)?;
+                    self.table.unify(&result_ty, &body_ty)?;
+                    self.restore(mark);
                 }
-                Ok(self.table.fresh_ty_type())
+                Ok(result_ty)
             }
             Expr::Object(pairs) => {
+                // Atom-keyed objects become closed row records. Objects
+                // with non-atom keys (numbers, strings, computed) aren't
+                // expressible in the row type system; we walk them for
+                // type-checking the values and return a fresh var.
+                let mut all_atom_keys = true;
+                let mut row = Row::empty_closed();
                 for (k, v) in pairs {
-                    let _ = self.infer_expr(k);
-                    let _ = self.infer_expr(v);
+                    if let Expr::Atom(name) = k {
+                        let vty = self.infer_expr(v)?;
+                        row.fields.insert(name.clone(), vty);
+                    } else {
+                        all_atom_keys = false;
+                        self.infer_expr(k)?;
+                        self.infer_expr(v)?;
+                    }
                 }
-                Ok(self.table.fresh_ty_type())
+                if all_atom_keys && !pairs.is_empty() {
+                    Ok(Type::Object(row))
+                } else if pairs.is_empty() {
+                    // Empty object literal: open row so it unifies with
+                    // anything (matches `{}` as a generic empty).
+                    let rv = self.table.fresh_row();
+                    Ok(Type::Object(Row::empty_open(rv)))
+                } else {
+                    Ok(self.table.fresh_ty_type())
+                }
             }
-            Expr::Access { target, .. } => {
-                let _ = self.infer_expr(target)?;
-                Ok(self.table.fresh_ty_type())
+            Expr::Access { target, key } => {
+                let target_ty = self.infer_expr(target)?;
+                match key {
+                    AccessKey::Index(_) => {
+                        let elem = self.table.fresh_ty_type();
+                        let list_ty = Type::List(Box::new(elem.clone()));
+                        self.table.unify(&target_ty, &list_ty)?;
+                        Ok(elem)
+                    }
+                    AccessKey::Name(name) => {
+                        let field = self.table.fresh_ty_type();
+                        let rv = self.table.fresh_row();
+                        let mut row = Row::empty_open(rv);
+                        row.fields.insert(name.clone(), field.clone());
+                        let obj_ty = Type::Object(row);
+                        self.table.unify(&target_ty, &obj_ty)?;
+                        Ok(field)
+                    }
+                }
             }
         }
     }
 
-    /// Type a pattern in a binding context (function param, assignment).
-    /// Returns the inferred type of the value being matched; pattern
-    /// bindings are pushed onto the env as a side-effect.
+    /// Type a pattern in a binding context (function param, assignment,
+    /// match arm). Returns the inferred type of the value being matched;
+    /// pattern bindings are pushed onto the env as a side-effect.
     fn bind_pattern(&mut self, p: &Pattern) -> Result<Type, TypeError> {
         match p {
             Pattern::Wildcard => Ok(self.table.fresh_ty_type()),
@@ -353,13 +395,65 @@ impl Inferer {
                 row.fields.insert(name.clone(), Type::Unit);
                 Ok(Type::Variant(row))
             }
-            // Destructuring patterns in function params: PR 2 stub. Bind
-            // any Idents inside to fresh vars; return a fresh var for the
-            // parameter type. PR 3 wires real pattern inference (List,
-            // Object, Set, Cons).
-            other => {
-                self.bind_destructuring_pattern_loose(other);
-                Ok(self.table.fresh_ty_type())
+            Pattern::List(items) => {
+                let elem = self.table.fresh_ty_type();
+                for it in items {
+                    match it {
+                        PatternItem::Pattern(p) => {
+                            let ty = self.bind_pattern(p)?;
+                            self.table.unify(&elem, &ty)?;
+                        }
+                        PatternItem::Rest(name_opt) => {
+                            if let Some(name) = name_opt {
+                                let list_ty = Type::List(Box::new(elem.clone()));
+                                self.bind(name.clone(), Scheme::mono(list_ty));
+                            }
+                        }
+                    }
+                }
+                Ok(Type::List(Box::new(elem)))
+            }
+            Pattern::Set(items) => {
+                let elem = self.table.fresh_ty_type();
+                for p in items {
+                    let ty = self.bind_pattern(p)?;
+                    self.table.unify(&elem, &ty)?;
+                }
+                Ok(Type::Set(Box::new(elem)))
+            }
+            Pattern::Cons { head, tail } => {
+                // v1: monomorphic over List. `head :: tail` matches a
+                // List a; head: a, tail: List a, result: List a.
+                let elem = self.table.fresh_ty_type();
+                let head_ty = self.bind_pattern(head)?;
+                self.table.unify(&head_ty, &elem)?;
+                let list_ty = Type::List(Box::new(elem.clone()));
+                let tail_ty = self.bind_pattern(tail)?;
+                self.table.unify(&tail_ty, &list_ty)?;
+                Ok(list_ty)
+            }
+            Pattern::Object(pairs) => {
+                // Object patterns are OPEN by default — listed fields must
+                // exist; unlisted fields are allowed. Each listed key must
+                // be an atom; non-atom keys fall back to loose binding.
+                let rv = self.table.fresh_row();
+                let mut row = Row::empty_open(rv);
+                let mut all_atom_keys = true;
+                for (key_expr, sub_pat) in pairs {
+                    if let Expr::Atom(name) = key_expr {
+                        let p_ty = self.bind_pattern(sub_pat)?;
+                        row.fields.insert(name.clone(), p_ty);
+                    } else {
+                        all_atom_keys = false;
+                        self.infer_expr(key_expr)?;
+                        self.bind_destructuring_pattern_loose(sub_pat);
+                    }
+                }
+                if all_atom_keys {
+                    Ok(Type::Object(row))
+                } else {
+                    Ok(self.table.fresh_ty_type())
+                }
             }
         }
     }

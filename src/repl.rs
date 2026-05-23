@@ -1,6 +1,7 @@
 use crate::ast::Program;
 use crate::interpreter::{Env, Scope, eval_program};
 use crate::parser::parse;
+use crate::types::Inferer;
 use rustyline::error::ReadlineError;
 use rustyline::history::FileHistory;
 use rustyline::validate::{ValidationContext, ValidationResult, Validator};
@@ -44,6 +45,18 @@ fn run_program(program: &Program, env: &Env) {
         Ok(v) => println!("{}", v),
         Err(e) => eprintln!("error: {}", e),
     }
+}
+
+/// `:type EXPR` / `:t EXPR`. Parses the rest of the line as a program and
+/// infers its type against the REPL's persistent type env, then rolls back
+/// any bindings the query introduced so `:t f = ...` doesn't bind `f`.
+fn show_type(src: &str, inf: &mut Inferer) -> anyhow::Result<String> {
+    let program = parse(src).map_err(|e| anyhow::anyhow!("parse error: {}", e))?;
+    let mark = inf.mark();
+    let result = inf.infer_program(&program);
+    inf.restore(mark);
+    let ty = result.map_err(|e| anyhow::anyhow!("type error: {}", e))?;
+    Ok(crate::types::pretty_type(&ty))
 }
 
 // Scan past whitespace, newlines, comments, and string literals to find the
@@ -112,6 +125,9 @@ impl Repl {
     pub fn run(&mut self) -> anyhow::Result<()> {
         let env = Scope::new();
         crate::prelude::install(&env);
+        // Persistent type-checker env, parallel to the runtime env. Built
+        // once with the prelude schemes; assignments grow it across lines.
+        let mut inferer = Inferer::new();
         println!("ff self — Ctrl-D to exit, blank line to submit/abort multi-line input");
         loop {
             let prompt = ">> ";
@@ -123,9 +139,33 @@ impl Repl {
                     }
                     self.rl.add_history_entry(line.as_str()).ok();
 
+                    let trimmed = line.trim_start();
+                    if let Some(rest) = trimmed
+                        .strip_prefix(":type ")
+                        .or_else(|| trimmed.strip_prefix(":t "))
+                    {
+                        match show_type(rest, &mut inferer) {
+                            Ok(ty) => println!("{}", ty),
+                            Err(e) => eprintln!("{}", e),
+                        }
+                        let _ = self.save_history();
+                        continue;
+                    }
+
                     match parse(&line) {
                         Ok(program) => {
-                            run_program(&program, &env);
+                            // Type-check first; on failure roll back the
+                            // env so partial bindings don't leak.
+                            let mark = inferer.mark();
+                            match inferer.infer_program(&program) {
+                                Ok(_) => {
+                                    run_program(&program, &env);
+                                }
+                                Err(e) => {
+                                    inferer.restore(mark);
+                                    eprintln!("type error: {}", e);
+                                }
+                            }
                         }
                         Err(e) => {
                             eprintln!("parse error: {}", e);

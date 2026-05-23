@@ -8,6 +8,11 @@ pub struct Cli {
     /// The file to run. If not provided, starts the REPL.
     pub file: Option<PathBuf>,
 
+    /// Type-check the file without running it. Reports the inferred type
+    /// of the program, or a type error.
+    #[arg(long)]
+    pub check: bool,
+
     #[command(flatten)]
     pub repl: ReplConfig,
 }

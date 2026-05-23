@@ -81,16 +81,16 @@ add5(10)       # 15
 
 
 ```ff
-# as a convenience, we define pipe `(|>)`, left composition `(<<)` and right composition `(>>)` in the prelude
+# as a convenience, we define pipe `(|>)`, left composition `(@<)` and right composition `(@>)` in the prelude
 [1, 2, 3] |> map(x => x * x) |> reduce((a, b) => a + b, 0)   # 14
 
 inc      = x => x + 1
 double   = x => 2 * x
 
-double_then_inc = inc << double
+double_then_inc = inc @< double
 double_then_inc 3          # 7
 
-inc_then_double = inc >> double
+inc_then_double = inc @> double
 inc_then_double 3          # 8
 ```
 

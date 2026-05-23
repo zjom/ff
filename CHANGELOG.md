@@ -39,6 +39,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/).
   parses as `a == (b < c)`. User-defined ops starting with `=` (e.g. `==>`) go
   in the equality bucket; those starting with `<`, `>`, `~`, `$`, or `!` (other
   than `!=`-prefixed) go in the relational bucket.
+- **BREAKING** function application operators `<<` and `>>` have been changed to `@<` and `@>` respectively.
 
 ## [0.1.6] - 2025-05-21
 

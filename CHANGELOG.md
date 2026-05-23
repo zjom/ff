@@ -50,6 +50,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/).
   Char ↔ string cons composes a string: `'a' :: "bc"`, `"ab" :: 'c'`, and
   `'a' :: 'b'` all yield strings; `'a' :: ['b', 'c']` yields a list.
 - `each(f, xs)` — calls `f` on each element in `xs`
+- REPL `#repeat` (alias `#.`) reevaluates the last command
 
 ### Changed
 - **BREAKING** `List` module now accepts any sequence (List, Cons-spine, Set, Object, String)
@@ -66,6 +67,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/).
   in the equality bucket; those starting with `<`, `>`, `~`, `$`, or `!` (other
   than `!=`-prefixed) go in the relational bucket.
 - **BREAKING** function application operators `<<` and `>>` have been changed to `@<` and `@>` respectively.
+- **BREAKING** Io module is now available in the global namespace as `Io` instead of `IO`
 
 ## [0.1.6] - 2025-05-21
 

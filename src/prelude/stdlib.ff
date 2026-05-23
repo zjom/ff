@@ -55,4 +55,4 @@ Http = import "Http"
 Env = import "Env"
 Fs = import "Fs"
 
-export (|>), (<<), (>>), map, filter, take, take_while, rev, reduce, fold, each, assert, Object, Actor, String, IO, List, Json, Http, Env, Fs
+export (|>), (@<), (@>), map, filter, take, take_while, rev, reduce, fold, each, assert, Object, Actor, String, IO, List, Json, Http, Env, Fs

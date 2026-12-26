@@ -1,4 +1,4 @@
-use crate::interpreter::{Env, Scope, eval_program};
+use crate::interpreter::{eval_program, Env, Scope};
 use crate::parser::parse;
 use crate::types::Inferer;
 use anyhow::Context;
